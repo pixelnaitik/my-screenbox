@@ -481,6 +481,7 @@ public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
 
         if (pos <= LoopPointA.Value)
         {
+            Messenger.Send(new PlayerOsdUpdateMessage(PlaybackCommandKind.InvalidLoopEnd, value: Humanizer.ToDuration(LoopPointA.Value)).ShowMessage());
             return;
         }
 
@@ -530,6 +531,40 @@ public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
         {
             // Non-fatal bookmark load failure.
         }
+    }
+
+    private DispatcherQueueTimer? _sleepTimer;
+
+    public DateTimeOffset? SleepDeadline { get; private set; }
+
+    /// <summary>Pause the active player when the timer expires, even if the queue advances.</summary>
+    public void SetSleepTimer(int minutes)
+    {
+        _sleepTimer?.Stop();
+        SleepDeadline = null;
+        if (minutes <= 0) return;
+
+        if (_sleepTimer is null)
+        {
+            _sleepTimer = _dispatcherQueue.CreateTimer();
+            _sleepTimer.IsRepeating = false;
+            _sleepTimer.Tick += (_, _) =>
+            {
+                SleepDeadline = null;
+                if (MediaPlayer is { CanPause: true } player) player.Pause();
+            };
+        }
+
+        _sleepTimer.Interval = TimeSpan.FromMinutes(minutes);
+        SleepDeadline = DateTimeOffset.Now.AddMinutes(minutes);
+        _sleepTimer.Start();
+    }
+
+    public async Task RenameBookmarkAsync(MediaBookmark bookmark, string label)
+    {
+        await _bookmarkService.RenameBookmarkAsync(bookmark.Id, label);
+        int index = Bookmarks.IndexOf(bookmark);
+        if (index >= 0) Bookmarks[index] = bookmark with { Label = label.Trim() };
     }
 
     [RelayCommand]

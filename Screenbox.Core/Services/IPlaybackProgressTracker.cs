@@ -41,6 +41,9 @@ public interface IPlaybackProgressTracker
     /// </summary>
     void RemovePosition(string location);
 
+    /// <summary>Changes Home visibility without losing the saved position.</summary>
+    void SetHidden(string location, bool hidden);
+
     /// <summary>
     /// Clears all recorded positions.
     /// </summary>

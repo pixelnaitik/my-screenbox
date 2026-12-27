@@ -273,6 +273,14 @@
                     <behaviors:BringIntoViewWithOffsetBehavior FromBottom="{x:Bind Common.FooterBottomPaddingHeight, Mode=OneWay}" />
                 </interactivity:Interaction.Behaviors>
 
+                <AutoSuggestBox
+                    x:Name="SettingSearch"
+                    AutomationProperties.Name="{x:Bind strings:Resources.FindSetting}"
+                    PlaceholderText="{x:Bind strings:Resources.FindSetting}"
+                    QueryIcon="Find"
+                    QuerySubmitted="SettingSearch_OnQuerySubmitted"
+                    TextChanged="SettingSearch_OnTextChanged" />
+                <TextBlock x:Name="NoSettings" Text="{x:Bind strings:Resources.NoSettingMatches}" Visibility="Collapsed" />
                 <!--  Libraries section  -->
                 <TextBlock
                     Margin="1,8,0,8"
@@ -911,8 +919,21 @@
                     </ctc:SettingsExpander.Items>
                 </ctc:SettingsExpander>
 
+                <ctc:SettingsExpander
+                    x:Name="ShortcutSettings"
+                    Margin="{StaticResource SettingsCardMargin}"
+                    Header="{x:Bind strings:Resources.CustomShortcuts}"
+                    Description="{x:Bind strings:Resources.ShortcutDescription}" />
+
                 <!--  Privacy  -->
                 <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="{x:Bind strings:Resources.SettingsCategoryPrivacy}" />
+
+                <ctc:SettingsCard Margin="{StaticResource SettingsCardMargin}" Header="{x:Bind strings:Resources.PrivateSession}" Description="{x:Bind strings:Resources.PrivateSessionHelp}">
+                    <ToggleSwitch AutomationProperties.Name="{x:Bind strings:Resources.PrivateSession}" IsOn="{x:Bind ViewModel.GeneralSettings.PrivateSession, Mode=TwoWay}" />
+                </ctc:SettingsCard>
+                <ctc:SettingsCard Margin="{StaticResource SettingsCardMargin}" Header="{x:Bind strings:Resources.ShowContinueWatching}">
+                    <ToggleSwitch AutomationProperties.Name="{x:Bind strings:Resources.ShowContinueWatching}" IsOn="{x:Bind ViewModel.GeneralSettings.ShowContinueWatching, Mode=TwoWay}" />
+                </ctc:SettingsCard>
 
                 <ctc:SettingsExpander
                     Margin="{StaticResource SettingsCardMargin}"

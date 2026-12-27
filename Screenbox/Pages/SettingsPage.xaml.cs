@@ -1,5 +1,8 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
+using CommunityToolkit.WinUI.Controls;
+using Screenbox.Core.Contexts;
 using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Screenbox.Core.Enums;
@@ -52,6 +55,7 @@ public sealed partial class SettingsPage : Page
         DataContext = Ioc.Default.GetRequiredService<SettingsPageViewModel>();
         Common = Ioc.Default.GetRequiredService<CommonViewModel>();
 
+        BuildShortcutSettings();
         var helpText = Strings.Resources.VlcCommandLineHelpText;
         VlcCommandLineHelpTextParts = helpText.Contains("{0}")
             ? helpText.Split("{0}").Select(s => s.Trim()).Take(2).ToArray()
@@ -66,6 +70,89 @@ public sealed partial class SettingsPage : Page
                     ViewModel.SpeedPresetError = PlaybackSpeedPresetError.None;
                 }
             });
+    }
+
+    private readonly Dictionary<string, FrameworkElement> _settingResults = new();
+
+    private void SettingSearch_OnTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        _settingResults.Clear();
+        string query = sender.Text.Trim();
+        if (query.Length > 0)
+        {
+            foreach (FrameworkElement element in ContentRoot.Children.OfType<FrameworkElement>())
+            {
+                if (element.Visibility != Visibility.Visible) continue;
+                void Match(object? header, object? description)
+                {
+                    if (header is string title && $"{title} {description}".Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        _settingResults.TryAdd(title, element);
+                    }
+                }
+
+                if (element is SettingsCard card) Match(card.Header, card.Description);
+                if (element is SettingsExpander group)
+                {
+                    Match(group.Header, group.Description);
+                    foreach (SettingsCard child in group.Items.OfType<SettingsCard>())
+                    {
+                        Match(child.Header, child.Description);
+                    }
+                }
+            }
+        }
+
+        sender.ItemsSource = _settingResults.Keys.ToArray();
+        NoSettings.Visibility = query.Length > 0 && _settingResults.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Control))]
+    private void SettingSearch_OnQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        string? title = args.ChosenSuggestion as string ?? _settingResults.Keys.FirstOrDefault();
+        if (title is null || !_settingResults.TryGetValue(title, out FrameworkElement? target)) return;
+        if (target is SettingsExpander group) group.IsExpanded = true;
+        target.UpdateLayout();
+        if (target is Control control) control.Focus(FocusState.Programmatic);
+        target.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.15 });
+    }
+
+    private void BuildShortcutSettings()
+    {
+        string[] keys = [Strings.Resources.ShortcutDisabled, .. Enumerable.Range('A', 26).Select(k => $"Ctrl + Shift + {(char)k}")];
+        foreach (string action in GeneralSettingsContext.ShortcutActions)
+        {
+            string title = action switch
+            {
+                "PlayPause" => Strings.Resources.PlayPause,
+                "Rewind" => Strings.Resources.Rewind,
+                "FastForward" => Strings.Resources.FastForward,
+                "AddBookmark" => Strings.Resources.AddBookmark,
+                "LoopA" => Strings.Resources.SetLoopPointA,
+                "LoopB" => Strings.Resources.SetLoopPointB,
+                _ => Strings.Resources.ClearAbLoop,
+            };
+            int SelectedIndex() => Math.Max(0, ViewModel.GeneralSettings.GetShortcut(action) - 'A' + 1);
+            ComboBox picker = new() { ItemsSource = keys, SelectedIndex = SelectedIndex() };
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(picker, title);
+            SettingsCard row = new() { Header = title, Content = picker };
+            picker.SelectionChanged += (_, _) =>
+            {
+                int key = picker.SelectedIndex > 0 ? 'A' + picker.SelectedIndex - 1 : 0;
+                if (!ViewModel.GeneralSettings.TrySetShortcut(action, key))
+                {
+                    picker.SelectedIndex = SelectedIndex();
+                    row.Description = Strings.Resources.DuplicateShortcut;
+                }
+                else
+                {
+                    row.Description = string.Empty;
+                }
+            };
+            ShortcutSettings.Items.Add(row);
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

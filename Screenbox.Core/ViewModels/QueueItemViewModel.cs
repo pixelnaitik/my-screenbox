@@ -13,6 +13,8 @@ public sealed partial class QueueItemViewModel : ObservableObject, IMediaContain
     /// <inheritdoc/>
     public MediaViewModel Media { get; }
 
+    internal TimeSpan? RequestedStart { get; set; }
+
     /// <summary>
     /// Gets or sets the container origin metadata describing where this queue slot came from
     /// (e.g. an album, artist, playlist, or folder/playlist file).

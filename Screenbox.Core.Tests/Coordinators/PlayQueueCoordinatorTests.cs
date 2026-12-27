@@ -195,6 +195,27 @@ public sealed partial class PlayQueueCoordinatorTests
     }
 
     [Test]
+    public async Task ContinueWatching_ReusesQueuedLocationAndConsumesStartOnce()
+    {
+        var (coordinator, context, _, smtc, messenger) = CreatePlayQueueCoordinator();
+        using var controls = smtc;
+        var first = CreateDummyMedia("first");
+        var target = CreateDummyMedia("second");
+        messenger.Send(new SetQueueMessage(new QueueSession(0, new[] { first, target }), shouldPlay: true));
+        QueueCurrentItemChangedMessage? changed = null;
+        messenger.Register<QueueCurrentItemChangedMessage>(this, (_, msg) => changed = msg);
+        var position = TimeSpan.FromSeconds(905);
+        messenger.Send(new PlayMediaMessage(CreateDummyMedia("second"), true) { StartPosition = position });
+
+        await Assert.That(context.Items.Count).IsEqualTo(2);
+        await Assert.That(context.CurrentItem?.Media).IsSameReferenceAs(target);
+        await Assert.That(changed?.StartPosition).IsEqualTo(position);
+        await coordinator.PlayAsync(context.Items[0]);
+        await coordinator.PlayAsync(context.Items[1]);
+        await Assert.That(changed?.StartPosition).IsNull();
+    }
+
+    [Test]
     public async Task RecentMediaItemViewModel_IsPlaying_FalseForContainerItem_TrueForIndividualItem()
     {
         var (coordinator, context, player, smtc, messenger) = CreatePlayQueueCoordinator();

@@ -11,6 +11,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:extensions="using:Screenbox.Extensions"
     xmlns:flyouts="using:Screenbox.Flyouts"
+    xmlns:local="using:Screenbox.Pages"
     xmlns:core="using:Screenbox.Core"
     xmlns:helpers="using:Screenbox.Helpers"
     xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
@@ -194,6 +195,12 @@
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="{StaticResource OverlayCornerRadius}">
+                            <Grid.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Click="StartOver_OnClick" Tag="{x:Bind}" Text="{x:Bind strings:Resources.StartOver}" />
+                                    <MenuFlyoutItem Click="ForgetPosition_OnClick" Tag="{x:Bind}" Text="{x:Bind strings:Resources.ForgetPosition}" />
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="124" />
                                 <RowDefinition Height="Auto" />
@@ -213,12 +220,12 @@
                                     Padding="0"
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Top"
-                                    AutomationProperties.Name="{x:Bind strings:Resources.Remove}"
+                                    AutomationProperties.Name="{x:Bind strings:Resources.HideFromHome}"
                                     Background="#99000000"
                                     Click="RemoveContinueWatchingButton_OnClick"
                                     CornerRadius="14"
                                     Tag="{x:Bind}"
-                                    ToolTipService.ToolTip="{x:Bind strings:Resources.Remove}">
+                                    ToolTipService.ToolTip="{x:Bind strings:Resources.HideFromHome}">
                                     <FontIcon
                                         FontSize="12"
                                         Foreground="White"
@@ -241,7 +248,7 @@
                                 <TextBlock
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind core:Humanizer.ToDuration(Remaining), Mode=OneTime}"
+                                    Text="{x:Bind local:HomePage.GetResumeCaption(Position, Media.Duration), Mode=OneWay}"
                                     Typography.NumeralAlignment="Tabular" />
                             </StackPanel>
                         </Grid>

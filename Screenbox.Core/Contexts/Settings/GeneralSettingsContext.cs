@@ -33,6 +33,39 @@ public sealed partial class GeneralSettingsContext : SettingsContextBase<General
         set => Set(ShowRecentKey, value);
     }
 
+    /// <summary>Optional Ctrl+Shift letter bindings. Zero leaves the command unassigned.</summary>
+    public int GetShortcut(string action) => Get($"Shortcuts/{action}", 0);
+
+    public bool TrySetShortcut(string action, int key)
+    {
+        if (key != 0 && (key < 'A' || key > 'Z' ||
+            FindShortcut(key) is { } existing && existing != action)) return false;
+        Set($"Shortcuts/{action}", key, action);
+        return true;
+    }
+
+    public string? FindShortcut(int key)
+    {
+        if (key == 0) return null;
+        foreach (string action in ShortcutActions)
+        {
+            if (GetShortcut(action) == key) return action;
+        }
+
+        return null;
+    }
+
+    public static System.Collections.Generic.IReadOnlyList<string> ShortcutActions { get; } =
+        (string[])["PlayPause", "Rewind", "FastForward", "AddBookmark", "LoopA", "LoopB", "ClearLoop"];
+
+    public bool PrivateSession { get; set; }
+
+    public bool ShowContinueWatching
+    {
+        get => Get("Privacy/ShowContinueWatching", true);
+        set => Set("Privacy/ShowContinueWatching", value);
+    }
+
     public bool EnqueueAllFilesInFolder
     {
         get => Get(EnqueueAllInFolderKey, false);

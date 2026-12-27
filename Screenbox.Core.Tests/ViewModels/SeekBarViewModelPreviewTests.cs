@@ -113,5 +113,10 @@ public partial class SeekBarViewModelPreviewTests
         await Assert.That(exactStream).IsNotNull();
         await Assert.That(previewService.RequestCalls).IsEqualTo(2);
         await Assert.That(previewService.LastExactFrame).IsTrue();
+
+        seekBarVm.IsSeekable = true;
+        testPlayer.Position = TimeSpan.FromMilliseconds(904970);
+        seekBarVm.CommitPointerSeek(905000);
+        await Assert.That(testPlayer.Position).IsEqualTo(TimeSpan.FromSeconds(905));
     }
 }

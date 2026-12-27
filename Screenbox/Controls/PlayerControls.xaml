@@ -225,6 +225,7 @@
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                 </MenuFlyoutSubItem>
+                <MenuFlyoutSubItem x:Name="SleepMenu" Icon="{ui:FontIcon Glyph=&#xE823;}" Text="{x:Bind strings:Resources.SleepTimer}" />
                 <MenuFlyoutSubItem
                     x:Name="BookmarksSubMenu"
                     Icon="{ui:FontIcon Glyph=&#xE8A4;}"

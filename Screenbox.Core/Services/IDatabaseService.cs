@@ -74,4 +74,7 @@ public interface IDatabaseService
 
     /// <summary>Deletes a durable bookmark by its id.</summary>
     Task DeleteBookmarkAsync(long id);
+
+    /// <summary>Updates only the label on a saved bookmark.</summary>
+    Task RenameBookmarkAsync(long id, string label);
 }

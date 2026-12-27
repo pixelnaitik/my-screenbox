@@ -36,32 +36,47 @@ public sealed class SearchService : ISearchService
     /// <returns>The matching library items grouped by category.</returns>
     public SearchResult SearchLocalLibrary(string query)
     {
+        query = query.Trim();
+        string[] terms = query.Split([' ', '.', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
+        int Match(string name)
+        {
+            int literal = name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase);
+            if (literal >= 0) return literal;
+            if (terms.Length < 2) return -1;
+            foreach (string term in terms)
+            {
+                if (!name.Contains(term, StringComparison.CurrentCultureIgnoreCase)) return -1;
+            }
+
+            return int.MaxValue;
+        }
+
         ImmutableList<MediaViewModel> songs = _libraryContext.Music.Songs
-            .Select(m => (Song: m, Index: m.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(m => (Song: m, Index: Match(m.Name)))
             .Where(t => t.Index >= 0)
             .OrderBy(t => t.Index)
             .Select(t => t.Song)
             .ToImmutableList();
         ImmutableList<AlbumViewModel> albums = _libraryContext.Music.Albums
-            .Select(pair => (Album: pair.Value, Index: pair.Value.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(pair => (Album: pair.Value, Index: Match(pair.Value.Name)))
             .Where(t => t.Index >= 0)
             .OrderBy(t => t.Index)
             .Select(t => t.Album)
             .ToImmutableList();
         ImmutableList<ArtistViewModel> artists = _libraryContext.Music.Artists
-            .Select(pair => (Artist: pair.Value, Index: pair.Value.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(pair => (Artist: pair.Value, Index: Match(pair.Value.Name)))
             .Where(t => t.Index >= 0)
             .OrderBy(t => t.Index)
             .Select(t => t.Artist)
             .ToImmutableList();
         ImmutableList<MediaViewModel> videos = _libraryContext.Videos.Videos
-            .Select(m => (Video: m, Index: m.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(m => (Video: m, Index: Match(m.Name)))
             .Where(t => t.Index >= 0)
             .OrderBy(t => t.Index)
             .Select(t => t.Video)
             .ToImmutableList();
         ImmutableList<PlaylistViewModel> playlists = _playlistsContext.Playlists
-            .Select(p => (Playlist: p, Index: p.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(p => (Playlist: p, Index: Match(p.Name)))
             .Where(t => t.Index >= 0)
             .OrderBy(t => t.Index)
             .Select(t => t.Playlist)
@@ -117,7 +132,8 @@ public sealed class SearchService : ISearchService
             return -1;
 
         int index = text.IndexOf(query, StringComparison.CurrentCultureIgnoreCase);
-        if (query.Contains(' ') || index < 0)
+        if (index < 0) return int.MaxValue;
+        if (query.Contains(' '))
             return index;
 
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);

@@ -524,7 +524,7 @@ public sealed class QueueService : IQueueService
     {
         // Register the storage item (e.g. playlist file or folder) with the Windows Most Recently Used (MRU)
         // list so the app retains persistent file-access permission to reload it across future sessions.
-        if (_generalSettings?.ShowRecent != false)
+        if (_generalSettings?.PrivateSession != true && _generalSettings?.ShowRecent != false)
         {
             return _filesService.AddToRecent(item);
         }

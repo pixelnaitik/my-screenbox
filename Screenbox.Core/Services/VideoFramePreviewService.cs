@@ -33,7 +33,6 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
 {
     private const int MaxCachedFrames = 120;
     private const int MaxExactCachedFrames = 24;
-    private const double ExactSlotMs = 250.0;
     private const int MaxDiskCacheFolders = 30;
     private const long MaxDiskCacheBytes = 50L * 1024L * 1024L;
     private const string DiskCacheFolderName = "TimelinePreviews";
@@ -227,18 +226,6 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
             return CreateStreamFromBytes(cached);
         }
 
-        // Fast disk-cache lookup before acquiring decode gate.
-        string? cacheKey = _diskCacheKey;
-        if (cacheKey is not null)
-        {
-            byte[]? diskBytes = TryReadFromDiskCache(cacheKey, bucketIndex);
-            if (diskBytes is not null)
-            {
-                AddToCache(bucketIndex, diskBytes);
-                return CreateStreamFromBytes(diskBytes);
-            }
-        }
-
         int requestGeneration = Volatile.Read(ref _generation);
         bool acquired = false;
         try
@@ -257,10 +244,17 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 return CreateStreamFromBytes(cached);
             }
 
-            cacheKey = _diskCacheKey;
-            if (cacheKey is not null)
+            // Probe each miss once, away from the pointer event thread. Recheck ownership
+            // after the read so a file switch cannot populate the next video's cache.
+            if (_diskCacheKey is { } cacheKey)
             {
-                byte[]? diskBytes = TryReadFromDiskCache(cacheKey, bucketIndex);
+                byte[]? diskBytes = await Task.Run(() => TryReadFromDiskCache(cacheKey, bucketIndex), cancellationToken)
+                    .ConfigureAwait(false);
+                if (cancellationToken.IsCancellationRequested || requestGeneration != Volatile.Read(ref _generation))
+                {
+                    return null;
+                }
+
                 if (diskBytes is not null)
                 {
                     AddToCache(bucketIndex, diskBytes);
@@ -317,7 +311,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         CancellationToken cancellationToken)
     {
         TimeSpan clamped = TimelinePreviewHelper.ClampPosition(position, duration);
-        long exactSlot = (long)Math.Floor(clamped.TotalMilliseconds / ExactSlotMs);
+        long exactSlot = clamped.Ticks;
         byte[]? cached = TryGetExactCachedBytes(exactSlot);
         if (cached is not null)
         {
@@ -762,11 +756,12 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
             TaskCompletionSource<bool> seekReachedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
             TaskCompletionSource<bool> frameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            bool seeking = false;
             if (targetMs >= 500)
             {
                 timeHandler = (_, args) =>
                 {
-                    if (Math.Abs(args.Time - targetMs) <= 2500 || args.Time >= targetMs - 1500)
+                    if (Volatile.Read(ref seeking) && Math.Abs(args.Time - targetMs) <= 450)
                     {
                         seekReachedTcs.TrySetResult(true);
                     }
@@ -801,6 +796,8 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 return null;
             }
 
+            // Ignore clock events from the previous preview when reusing a paused decoder.
+            Volatile.Write(ref seeking, true);
             _previewPlayer.Time = targetMs;
 
             if (targetMs >= 500)
@@ -810,7 +807,11 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 try
                 {
                     await using CancellationTokenRegistration seekReg = seekTimeout.Token.Register(() => seekReachedTcs.TrySetResult(false));
-                    await seekReachedTcs.Task.ConfigureAwait(false);
+                    if (!await seekReachedTcs.Task.ConfigureAwait(false))
+                    {
+                        _previewPlayer.SetPause(true);
+                        return null;
+                    }
                 }
                 catch (OperationCanceledException)
                 {

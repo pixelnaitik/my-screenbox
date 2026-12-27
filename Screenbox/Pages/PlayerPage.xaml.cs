@@ -473,8 +473,34 @@ public sealed partial class PlayerPage : Page
         await ViewModel.OnDropAsync(e.DataView);
     }
 
+    [DynamicWindowsRuntimeCast(typeof(TextBox))]
+    [DynamicWindowsRuntimeCast(typeof(RichEditBox))]
+    [DynamicWindowsRuntimeCast(typeof(PasswordBox))]
     private void LayoutRoot_OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (KeyboardAcceleratorHelper.IsControlKeyDown && KeyboardAcceleratorHelper.IsShiftKeyDown &&
+            !e.KeyStatus.IsMenuKeyDown && FocusManager.GetFocusedElement() is not (TextBox or RichEditBox or PasswordBox))
+        {
+            string? action = Ioc.Default.GetRequiredService<Core.Contexts.GeneralSettingsContext>().FindShortcut((int)e.OriginalKey);
+            System.Windows.Input.ICommand? command = action switch
+            {
+                "PlayPause" => PlayerControls.ViewModel.PlayPauseCommand,
+                "Rewind" => PlayerControls.ViewModel.SkipBackwardCommand,
+                "FastForward" => PlayerControls.ViewModel.SkipForwardCommand,
+                "AddBookmark" => PlayerControls.PlaybackSession.AddBookmarkCommand,
+                "LoopA" => PlayerControls.PlaybackSession.SetLoopPointACommand,
+                "LoopB" => PlayerControls.PlaybackSession.SetLoopPointBCommand,
+                "ClearLoop" => PlayerControls.PlaybackSession.ClearAbLoopCommand,
+                _ => null,
+            };
+            if (command is not null && command.CanExecute(null))
+            {
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) command.Execute(null);
+                return;
+            }
+        }
+
         if (e.OriginalKey is VirtualKey.Space or VirtualKey.GamepadX &&
             !KeyboardAcceleratorHelper.IsControlKeyDown &&
             !KeyboardAcceleratorHelper.IsShiftKeyDown &&
@@ -581,6 +607,7 @@ public sealed partial class PlayerPage : Page
             PlaybackCommandKind.VideoAdjustmentsReset => Strings.Resources.VideoAdjustmentsResetStatusMessage,
             PlaybackCommandKind.FrameCopied => Strings.Resources.FrameCopiedStatusMessage,
             PlaybackCommandKind.LoopPointA when value is string posA => Strings.Resources.LoopPointAStatusMessage(posA),
+            PlaybackCommandKind.InvalidLoopEnd when value is string start => Strings.Resources.InvalidLoopEnd(start),
             PlaybackCommandKind.LoopPointB when value is string posB => Strings.Resources.LoopPointBStatusMessage(posB),
             PlaybackCommandKind.LoopCleared => Strings.Resources.LoopClearedStatusMessage,
             PlaybackCommandKind.BookmarkAdded when value is string bookmarkPos => Strings.Resources.BookmarkAddedStatusMessage(bookmarkPos),

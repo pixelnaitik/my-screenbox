@@ -89,6 +89,13 @@
             Visibility="{x:Bind ProgressOnly, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=true}"
             Value="{x:Bind ViewModel.Time, Mode=OneWay}" />
 
+        <Canvas
+            x:Name="TimelineMarkers"
+            Height="14"
+            VerticalAlignment="Center"
+            AutomationProperties.AccessibilityView="Raw"
+            IsHitTestVisible="False" />
+
         <!--  Zero-height overlay canvas prevents the floating preview from shifting the timeline row  -->
         <Canvas
             Height="0"

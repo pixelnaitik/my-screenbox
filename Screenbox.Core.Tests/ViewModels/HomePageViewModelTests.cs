@@ -37,6 +37,12 @@ public sealed class HomePageViewModelTests
         public DateTimeOffset LastUpdated { get; private set; }
         public TimeSpan GetPosition(string location) => _items.TryGetValue(location, out TimeSpan pos) ? pos : TimeSpan.Zero;
         public void UpdateProgress(string location, TimeSpan position) { _items[location] = position; LastUpdated = DateTimeOffset.UtcNow; }
+        private readonly HashSet<string> _hidden = [];
+        public void SetHidden(string location, bool hidden)
+        {
+            if (hidden) _hidden.Add(location);
+            else _hidden.Remove(location);
+        }
         public void RemovePosition(string location) { _items.Remove(location); LastUpdated = DateTimeOffset.UtcNow; }
         public void ClearAll() { _items.Clear(); LastUpdated = DateTimeOffset.UtcNow; }
         public IReadOnlyList<MediaPlaybackProgress> GetAllProgress()
@@ -44,7 +50,7 @@ public sealed class HomePageViewModelTests
             var list = new List<MediaPlaybackProgress>(_items.Count);
             foreach (var kvp in _items)
             {
-                list.Add(new MediaPlaybackProgress { Location = kvp.Key, Position = kvp.Value });
+                list.Add(new MediaPlaybackProgress { Location = kvp.Key, Position = kvp.Value, Hidden = _hidden.Contains(kvp.Key) });
             }
 
             return list;
@@ -478,6 +484,33 @@ public sealed class HomePageViewModelTests
     }
 
     [Test]
+    public async Task Search_RanksLiteralNamesBeforeSeparatedTerms()
+    {
+        var episode = CreateDummyMedia("Planet.Earth.S01E03");
+        var direct = CreateDummyMedia("Planet 03");
+        var library = new LibraryContext { Videos = new VideosLibrary(new[] { episode, direct }) };
+        var search = new SearchService(library, new PlaylistsContext());
+        var result = search.SearchLocalLibrary("planet 03");
+        await Assert.That(result.Videos.Count).IsEqualTo(2);
+        await Assert.That(result.Videos[0]).IsSameReferenceAs(direct);
+        await Assert.That(search.GetSuggestions("planet 03")[0].Text).IsEqualTo(direct.Name);
+    }
+
+    [Test]
+    public async Task Shortcuts_PersistAndRejectConflictsWhilePrivateSessionExpires()
+    {
+        var storage = new MemorySettingsStorage();
+        var settings = new GeneralSettingsContext(storage) { PrivateSession = true };
+        await Assert.That(settings.TrySetShortcut("PlayPause", 'P')).IsTrue();
+        await Assert.That(settings.TrySetShortcut("LoopA", 'P')).IsFalse();
+        var restarted = new GeneralSettingsContext(storage);
+        await Assert.That(restarted.PrivateSession).IsFalse();
+        await Assert.That(restarted.FindShortcut('P')).IsEqualTo("PlayPause");
+        await Assert.That(restarted.TrySetShortcut("PlayPause", 0)).IsTrue();
+        await Assert.That(restarted.FindShortcut('P')).IsNull();
+    }
+
+    [Test]
     public async Task ContinueWatching_PopulatesFromTrackerAndRemovesItem()
     {
         var messenger = new StrongReferenceMessenger();
@@ -516,6 +549,31 @@ public sealed class HomePageViewModelTests
         await Assert.That(vm.ContinueWatching[0].Position).IsEqualTo(TimeSpan.FromMinutes(15));
         await Assert.That(vm.ContinueWatching[0].ProgressPercent).IsEqualTo(25.0);
 
+        PlayMediaMessage? play = null;
+        NotificationMessage? notice = null;
+        messenger.Register<PlayMediaMessage>(vm, (_, message) => play = message);
+        messenger.Register<NotificationMessage>(vm, (_, message) => notice = message);
+        vm.ResumeContinueWatchingCommand.Execute(vm.ContinueWatching[0]);
+        await Assert.That(play!.Existing).IsTrue();
+        await Assert.That(play.StartPosition).IsEqualTo(TimeSpan.FromMinutes(15));
+        vm.StartOverCommand.Execute(vm.ContinueWatching[0]);
+        await Assert.That(play.StartPosition).IsEqualTo(TimeSpan.Zero);
+
+        await vm.HideFromHomeCommand.ExecuteAsync(vm.ContinueWatching[0]);
+        await vm.RefreshContinueWatchingAsync();
+        await Assert.That(vm.ContinueWatching).IsEmpty();
+        await Assert.That(progressTracker.GetPosition(video.Location)).IsEqualTo(TimeSpan.FromMinutes(15));
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)notice!.ActionCommand!).ExecuteAsync(null);
+        await Assert.That(vm.ContinueWatching.Count).IsEqualTo(1);
+        generalSettings.PrivateSession = true;
+        await vm.RefreshContinueWatchingAsync();
+        await Assert.That(vm.ContinueWatching).IsEmpty();
+        generalSettings.PrivateSession = false;
+        generalSettings.ShowContinueWatching = false;
+        await vm.RefreshContinueWatchingAsync();
+        await Assert.That(vm.ContinueWatching).IsEmpty();
+        generalSettings.ShowContinueWatching = true;
+        await vm.RefreshContinueWatchingAsync();
         await vm.RemoveContinueWatchingCommand.ExecuteAsync(vm.ContinueWatching[0]);
         await Assert.That(vm.ContinueWatching).IsEmpty();
         await Assert.That(progressTracker.GetPosition(video.Location)).IsEqualTo(TimeSpan.Zero);

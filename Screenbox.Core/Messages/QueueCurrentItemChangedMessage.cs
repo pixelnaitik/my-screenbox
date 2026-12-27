@@ -9,6 +9,8 @@ namespace Screenbox.Core.Messages;
 /// </summary>
 public sealed class QueueCurrentItemChangedMessage : ValueChangedMessage<MediaViewModel?>
 {
+    public System.TimeSpan? StartPosition { get; init; }
+
     public StorageFileQueryResult? NeighboringFilesQuery { get; }
 
     public QueueCurrentItemChangedMessage(MediaViewModel? value) : base(value)

@@ -2,11 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Screenbox.Core.Enums;
-using Screenbox.Core.Messages;
 using Screenbox.Core.Models;
 using Screenbox.Core.Services;
 using Screenbox.Core.ViewModels;
@@ -25,7 +22,6 @@ public sealed partial class PlayQueueBufferManager : IPlayQueueBufferManager
 
     private readonly IPlayerService _playerService;
     private readonly IQueueService _queueService;
-    private readonly IMessenger _messenger;
     private readonly ILogger<PlayQueueBufferManager> _logger;
 
     private readonly Dictionary<QueueItemViewModel, IPlaybackItem> _bufferedPlaybackItems = new();
@@ -35,13 +31,11 @@ public sealed partial class PlayQueueBufferManager : IPlayQueueBufferManager
     public PlayQueueBufferManager(
         IPlayerService playerService,
         IQueueService queueService,
-        ILogger<PlayQueueBufferManager>? logger = null,
-        IMessenger? messenger = null)
+        ILogger<PlayQueueBufferManager>? logger = null)
     {
         _playerService = playerService;
         _queueService = queueService;
         _logger = logger ?? NullLogger<PlayQueueBufferManager>.Instance;
-        _messenger = messenger ?? WeakReferenceMessenger.Default;
     }
 
     /// <inheritdoc/>
@@ -94,7 +88,7 @@ public sealed partial class PlayQueueBufferManager : IPlayQueueBufferManager
             catch (Exception e)
             {
                 _logger.LogError(e, "Failed to create playback item for {Location}", media.Location);
-                _messenger.Send(new NotificationMessage(NotificationLevel.Error, NotificationKind.MediaLoadFailed, message: $"{media.Location}{Environment.NewLine}{e.Message}"));
+                // Only the active item should show recovery actions. Prefetch errors stay in the log.
                 return null;
             }
         }

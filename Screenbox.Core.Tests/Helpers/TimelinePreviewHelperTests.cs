@@ -77,6 +77,19 @@ public class TimelinePreviewHelperTests
     }
 
     [Test]
+    public async Task PreviewMatchesSliderAtFifteenMinutesFiveSeconds()
+    {
+        const double duration = 3600000;
+        const double target = 905000;
+        foreach (double width in new[] { 420d, 1080d, 1920d })
+        {
+            double pointer = 8 + target / duration * (width - 16);
+            double position = TimelinePreviewHelper.ComputeNormalizedPosition(pointer, width, 16);
+            await Assert.That(Math.Round(position * duration)).IsEqualTo(target);
+        }
+    }
+
+    [Test]
     public async Task ComputeDiskCacheKey_IsStableAndChangesWithMetadata()
     {
         string key1 = TimelinePreviewHelper.ComputeDiskCacheKey(@"C:\videos\a.mp4", 1024, 123456);

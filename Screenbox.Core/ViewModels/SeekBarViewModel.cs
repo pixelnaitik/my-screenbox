@@ -85,7 +85,9 @@ public sealed partial class SeekBarViewModel :
     private readonly IPlaybackProgressTracker _playbackProgressTracker;
     private readonly IVideoFramePreviewService _videoFramePreviewService;
     private TimeSpan _originalPosition;
-    private TimeSpan _lastTrackedPosition;
+    private TimeSpan? _lastTrackedPosition;
+    private bool _explicitStart;
+    private readonly GeneralSettingsContext? _generalSettings;
     private bool? _seekDirection;
     private bool _timeChangeOverride;
     private MediaViewModel? _currentItem;
@@ -94,8 +96,10 @@ public sealed partial class SeekBarViewModel :
         PlaybackSettingsContext playbackSettings,
         IPlaybackProgressTracker playbackProgressTracker,
         IVideoFramePreviewService videoFramePreviewService,
-        PlayerContext playerContext)
+        PlayerContext playerContext,
+        GeneralSettingsContext? generalSettings = null)
     {
+        _generalSettings = generalSettings;
         _playbackSettings = playbackSettings;
         _playbackProgressTracker = playbackProgressTracker;
         _videoFramePreviewService = videoFramePreviewService;
@@ -127,8 +131,16 @@ public sealed partial class SeekBarViewModel :
 
     public void Receive(QueueCurrentItemChangedMessage message)
     {
-        _lastTrackedPosition = TimeSpan.Zero;
+        _seekTimer.Stop();
         _currentItem = message.Value;
+        _explicitStart = message.StartPosition.HasValue;
+        _lastTrackedPosition = message.StartPosition;
+        if (_explicitStart)
+        {
+            Messenger.Send(new CloseNotificationMessage());
+            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyPendingStart);
+            return;
+        }
         if (message.Value != null && _playbackProgressTracker.IsLoaded)
         {
             RestoreLastPosition(message.Value);
@@ -204,6 +216,15 @@ public sealed partial class SeekBarViewModel :
         message.Reply(result);
     }
 
+    /// <summary>Commit the last drag value even for short seeks below the playback jitter threshold.</summary>
+    public void CommitPointerSeek(double milliseconds)
+    {
+        if (!IsSeekable || MediaPlayer is null || Length <= 0) return;
+        _lastTrackedPosition = null;
+        Time = Math.Clamp(milliseconds, 0, Length);
+        SetPlayerPosition(TimeSpan.FromMilliseconds(Time), false);
+    }
+
     public void OnSeekBarPointerEvent(bool pressed)
     {
         _timeChangeOverride = pressed;
@@ -212,7 +233,7 @@ public sealed partial class SeekBarViewModel :
     public void UpdatePreviewTime(double normalizedPosition)
     {
         normalizedPosition = Math.Clamp(normalizedPosition, 0, 1);
-        PreviewTime = (long)(normalizedPosition * Length);
+        PreviewTime = Math.Round(normalizedPosition * Length);
     }
 
     /// <summary>
@@ -315,22 +336,14 @@ public sealed partial class SeekBarViewModel :
 
     private void RestoreLastPosition(MediaViewModel media)
     {
-        if (!_playbackSettings.PersistPlaybackPosition) return;
+        if (_explicitStart || _generalSettings?.PrivateSession == true || !_playbackSettings.PersistPlaybackPosition) return;
 
         TimeSpan lastPosition = _playbackProgressTracker.GetPosition(media.Location);
         if (lastPosition <= TimeSpan.Zero) return;
         if (_playbackSettings.RestorePlaybackPosition)
         {
-            if (media.IsPlaying)
-            {
-                _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => SetPlayerPosition(lastPosition, false));
-                _lastTrackedPosition = TimeSpan.Zero;
-            }
-            else
-            {
-                // Media is not seekable yet, so we need to wait for the PlaybackStateChanged event
-                _lastTrackedPosition = lastPosition;
-            }
+            _lastTrackedPosition = lastPosition;
+            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyPendingStart);
         }
         else
         {
@@ -348,6 +361,7 @@ public sealed partial class SeekBarViewModel :
 
     private PositionChangedResult UpdatePosition(TimeSpan position, bool isOffset, bool debounce)
     {
+        _lastTrackedPosition = null;
         TimeSpan currentPosition = Position;
 
         if (isOffset && position != TimeSpan.Zero)
@@ -465,6 +479,7 @@ public sealed partial class SeekBarViewModel :
             }
 
             IsSeekable = player.CanSeek;
+            ApplyPendingStart();
             PreviewVideoWidth = width;
             PreviewVideoHeight = height;
             UpdateHasVideoPreview();
@@ -482,21 +497,28 @@ public sealed partial class SeekBarViewModel :
         _dispatcherQueue.TryEnqueue(() =>
         {
             IsSeekable = sender.CanSeek;
+            ApplyPendingStart();
             UpdateHasVideoPreview();
         });
     }
 
     private void OnPlaybackStateChanged(IMediaPlayer sender, ValueChangedEventArgs<MediaPlaybackState> args)
     {
-        if (args.NewValue is not (MediaPlaybackState.None or MediaPlaybackState.Opening) &&
-            _lastTrackedPosition > TimeSpan.Zero)
+        if (args.NewValue is MediaPlaybackState.Playing or MediaPlaybackState.Paused)
         {
-            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            {
-                SetPlayerPosition(_lastTrackedPosition, false);
-                _lastTrackedPosition = TimeSpan.Zero;
-            });
+            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyPendingStart);
         }
+    }
+
+    private void ApplyPendingStart()
+    {
+        if (_lastTrackedPosition is not { } target || !IsSeekable ||
+            MediaPlayer is not { CanSeek: true } player ||
+            player.PlaybackState is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused) ||
+            player.NaturalDuration <= TimeSpan.Zero || player.PlaybackItem?.Source.Location != _currentItem?.Location) return;
+
+        _lastTrackedPosition = null;
+        SetPlayerPosition(target, false);
     }
 
     private void OnPlaybackItemChanged(IMediaPlayer sender, object? args)
@@ -580,6 +602,7 @@ public sealed partial class SeekBarViewModel :
         {
             Length = sender.NaturalDuration.TotalMilliseconds;
             IsSeekable = sender.CanSeek;
+            ApplyPendingStart();
             PreviewVideoWidth = sender.NaturalVideoWidth;
             PreviewVideoHeight = sender.NaturalVideoHeight;
             UpdateHasVideoPreview();
@@ -610,7 +633,7 @@ public sealed partial class SeekBarViewModel :
 
     private void UpdateProgress(TimeSpan position)
     {
-        if (!_playbackSettings.PersistPlaybackPosition ||
+        if (_generalSettings?.PrivateSession == true || !_playbackSettings.PersistPlaybackPosition ||
             _currentItem == null || NaturalDuration <= TimeSpan.FromMinutes(1) ||
             DateTimeOffset.Now - _playbackProgressTracker.LastUpdated <= TimeSpan.FromSeconds(3))
             return;

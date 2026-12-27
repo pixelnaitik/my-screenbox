@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using CommunityToolkit.Mvvm.Messaging.Messages;
 using Microsoft.Extensions.Logging;
@@ -151,17 +152,34 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         await ProcessPlayMediaAsync(message);
     }
 
+    private int _playRequestVersion;
+
     private async Task ProcessPlayMediaAsync(PlayMediaMessage message)
     {
+        int version = Interlocked.Increment(ref _playRequestVersion);
         if (message.Existing &&
-            _context.Items.FirstOrDefault(i => ReferenceEquals(i.Media, message.Value)) is { } existingItem)
+            _context.Items.FirstOrDefault(i => ReferenceEquals(i.Media, message.Value) ||
+                (message.StartPosition.HasValue && i.Media.Location == message.Value.Location)) is { } existingItem)
         {
+            if (ReferenceEquals(existingItem, _context.CurrentItem) && message.StartPosition is { } position)
+            {
+                Messenger.Send(new ChangeTimeRequestMessage(position, debounce: false));
+                MediaPlayer?.Play();
+                return;
+            }
+
+            existingItem.RequestedStart = message.StartPosition;
             await PlayAsync(existingItem);
         }
         else
         {
             ClearQueue();
             QueueSession playlist = await _queueService.ParseQueueAsync(message.Value);
+            if (version != Volatile.Read(ref _playRequestVersion)) return;
+            if (playlist.CurrentItem is { } current && current.Media.Location == message.Value.Location)
+            {
+                current.RequestedStart = message.StartPosition;
+            }
             ApplyQueueSnapshot(playlist, shouldPlay: true);
         }
     }
@@ -562,7 +580,7 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to expand playlist: {Location}", placeholder.Media.Location);
-            Messenger.Send(new NotificationMessage(NotificationLevel.Error, NotificationKind.MediaLoadFailed, message: $"{placeholder.Media.Location}{Environment.NewLine}{ex.Message}"));
+            OfferRetry(placeholder);
         }
     }
 
@@ -690,6 +708,12 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
 
             if (shouldPlay && value is not null)
             {
+                if (MediaPlayer is { PlaybackItem: null })
+                {
+                    OfferRetry(value);
+                    return;
+                }
+
                 MediaPlayer?.Play();
             }
         }
@@ -712,7 +736,9 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
 
         void PropagateCurrentItemChanged()
         {
-            Messenger.Send(new QueueCurrentItemChangedMessage(value?.Media, _queueSession.NeighboringFilesQuery));
+            TimeSpan? start = value?.RequestedStart;
+            if (value is not null) value.RequestedStart = null;
+            Messenger.Send(new QueueCurrentItemChangedMessage(value?.Media, _queueSession.NeighboringFilesQuery) { StartPosition = start });
             RaiseCanNavigateChanged();
         }
 
@@ -886,17 +912,38 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
 
     #region Event Handlers
 
+    private void OfferRetry(QueueItemViewModel failed)
+    {
+        Messenger.Send(new NotificationMessage(NotificationLevel.Error, NotificationKind.MediaLoadFailed,
+            actionCommand: new AsyncRelayCommand(async () =>
+            {
+                Messenger.Send(new CloseNotificationMessage());
+                if (!_context.Items.Contains(failed) || MediaPlayer is null) return;
+                if (ReferenceEquals(_context.CurrentItem, failed))
+                {
+                    MediaPlayer.PlaybackItem = null;
+                    _bufferManager.CleanPlaybackItem(failed);
+                }
+
+                failed.Media.IsAvailable = true;
+                await PlayAsync(failed);
+            })));
+    }
+
     private void OnMediaFailed(IMediaPlayer sender, EventArgs args)
     {
-        // MediaFailed is raised on a LibVLC native event thread; marshal observable property updates to the UI thread.
+        // A delayed failure from the previous item must not mark a newly selected file unavailable.
+        var failedPlaybackItem = sender.PlaybackItem;
         _dispatcherQueue.TryEnqueue(() =>
         {
+            if (!ReferenceEquals(sender, MediaPlayer) || !ReferenceEquals(failedPlaybackItem, sender.PlaybackItem)) return;
             _context.IsPlaying = false;
             if (_context.CurrentItem is not null)
             {
                 _context.CurrentItem.IsPlaying = false;
                 _context.CurrentItem.Media.IsPlaying = false;
                 _context.CurrentItem.Media.IsAvailable = false;
+                OfferRetry(_context.CurrentItem);
             }
 
             BroadcastPlaybackState();

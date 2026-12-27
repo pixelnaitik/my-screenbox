@@ -83,7 +83,12 @@ public sealed partial class DatabaseService
             "path", "title", "media_type", "date_added", "duration_ticks", "year",
             "artist", "album", "album_artist", "composers", "genre", "track_number", "bitrate",
             "subtitle", "producers", "writers", "width", "height", "video_bitrate");
-        EnsureReplaceableTable(connection, "playback_progress", CreatePlaybackProgressSql, "location", "position_ticks");
+        if (ReadTableColumns(connection, "playback_progress").SetEquals(new[] { "location", "position_ticks" }))
+        {
+            ExecuteNonQuery(connection, "ALTER TABLE playback_progress ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;");
+        }
+
+        EnsureReplaceableTable(connection, "playback_progress", CreatePlaybackProgressSql, "location", "position_ticks", "hidden");
         EnsureReplaceableTable(connection, "recent_entries", CreateRecentEntriesSql,
             "id", "kind", "source_id", "title", "subtitle", "token", "last_played");
         EnsureDurableSchema(connection);
@@ -752,7 +757,8 @@ public sealed partial class DatabaseService
     private const string CreatePlaybackProgressSql = """
         CREATE TABLE IF NOT EXISTS playback_progress (
             location      TEXT    PRIMARY KEY,
-            position_ticks INTEGER NOT NULL
+            position_ticks INTEGER NOT NULL,
+            hidden INTEGER NOT NULL DEFAULT 0
         );
         """;
 

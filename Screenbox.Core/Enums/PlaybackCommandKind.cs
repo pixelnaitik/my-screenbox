@@ -32,6 +32,7 @@ public enum PlaybackCommandKind
     FrameCopied,
     LoopPointA,
     LoopPointB,
+    InvalidLoopEnd,
     LoopCleared,
     BookmarkAdded,
     VideoAdjustmentsReset,

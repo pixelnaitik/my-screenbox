@@ -46,6 +46,12 @@ public sealed partial class NotificationView : UserControl
                 Content = CreateContentWithTrailingIcon(actionContent),
                 Command = actionCommand,
             },
+            NotificationKind.HiddenFromHome => new Button { Content = Strings.Resources.UndoAction, Command = actionCommand },
+            NotificationKind.MediaLoadFailed when actionCommand is not null => new Button
+            {
+                Content = Strings.Resources.RetryPlayback,
+                Command = actionCommand,
+            },
             NotificationKind.ResumePosition => new Button
             {
                 Content = Strings.Resources.GoToPosition(actionContent),
@@ -75,6 +81,7 @@ public sealed partial class NotificationView : UserControl
             NotificationKind.PlaylistDeleted => Strings.Resources.PlaylistDeletedNotificationTitle(title ?? string.Empty),
             NotificationKind.PlaylistRenamed => Strings.Resources.PlaylistRenamedNotificationTitle(title ?? string.Empty),
             NotificationKind.PlaylistItemsAdded when numericValue is double count => Strings.Resources.PlaylistItemsAddedNotificationTitle(count, title ?? string.Empty),
+            NotificationKind.HiddenFromHome => Strings.Resources.HiddenFromHome,
             NotificationKind.ResumePosition => Strings.Resources.ResumePositionNotificationTitle,
             _ => null,
         };
@@ -91,7 +98,7 @@ public sealed partial class NotificationView : UserControl
             NotificationKind.InitializationFailed => message,
             NotificationKind.FileOpenFailed => message,
             NotificationKind.FolderAddFailed => message,
-            NotificationKind.MediaLoadFailed => message,
+            NotificationKind.MediaLoadFailed => Strings.Resources.PlaybackUnavailable,
             NotificationKind.SubtitleLoadFailed => message,
             NotificationKind.FrameSaveFailed => message,
             NotificationKind.SubtitleAdded => message,

@@ -107,6 +107,8 @@ public sealed partial class EqualizerControl : UserControl
                 Tag = i,
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
+            string hz = EqualizerHelper.BandLabels[i].Replace("k", "000");
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(slider, Strings.Resources.EqualizerBandLabel(hz));
             slider.ValueChanged += BandSlider_OnValueChanged;
             _bandSliders[i] = slider;
 

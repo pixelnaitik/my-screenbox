@@ -19,12 +19,14 @@ public sealed partial class DatabaseService
 
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = "INSERT INTO playback_progress (location, position_ticks) VALUES (@loc, @ticks);";
+            cmd.CommandText = "INSERT INTO playback_progress (location, position_ticks, hidden) VALUES (@loc, @ticks, @hidden);";
             var pLoc = cmd.Parameters.Add("@loc", SqliteType.Text);
+            var pHidden = cmd.Parameters.Add("@hidden", SqliteType.Integer);
             var pTicks = cmd.Parameters.Add("@ticks", SqliteType.Integer);
 
             foreach (MediaPlaybackProgress item in snapshot)
             {
+                pHidden.Value = item.Hidden;
                 pLoc.Value = item.Location;
                 pTicks.Value = item.Position.Ticks;
                 cmd.ExecuteNonQuery();
@@ -40,7 +42,7 @@ public sealed partial class DatabaseService
         await EnsureInitializedAsync();
         using var connection = CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT location, position_ticks FROM playback_progress;";
+        cmd.CommandText = "SELECT location, position_ticks, hidden FROM playback_progress;";
 
         var result = new List<MediaPlaybackProgress>();
         using var reader = cmd.ExecuteReader();
@@ -48,7 +50,7 @@ public sealed partial class DatabaseService
         {
             string location = reader.GetString(0);
             long ticks = reader.GetInt64(1);
-            result.Add(new MediaPlaybackProgress(location, new TimeSpan(ticks)));
+            result.Add(new MediaPlaybackProgress(location, new TimeSpan(ticks)) { Hidden = reader.GetBoolean(2) });
         }
 
         return result;

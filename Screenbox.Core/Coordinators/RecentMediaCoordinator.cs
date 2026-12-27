@@ -110,7 +110,7 @@ public sealed partial class RecentMediaCoordinator : ObservableRecipient, IRecen
         lock (_stateLock)
         {
             isLoaded = _isLoaded;
-            if (!_generalSettings.ShowRecent)
+            if (_generalSettings.PrivateSession || !_generalSettings.ShowRecent)
             {
                 // Mark stale so re-enabling ShowRecent refreshes retained album/artist cards against the new library.
                 _isLoaded = false;
@@ -140,7 +140,7 @@ public sealed partial class RecentMediaCoordinator : ObservableRecipient, IRecen
     {
         lock (_stateLock)
         {
-            if (!_generalSettings.ShowRecent)
+            if (_generalSettings.PrivateSession || !_generalSettings.ShowRecent)
             {
                 return Task.CompletedTask;
             }
@@ -324,7 +324,7 @@ public sealed partial class RecentMediaCoordinator : ObservableRecipient, IRecen
 
     public async Task HandleQueueSessionStartedAsync(QueueOrigin origin, MediaViewModel? media = null, string? replacedEntryId = null)
     {
-        if (!_generalSettings.ShowRecent)
+        if (_generalSettings.PrivateSession || !_generalSettings.ShowRecent)
             return;
 
         if (origin.TrackItemsIndividually)
@@ -347,7 +347,7 @@ public sealed partial class RecentMediaCoordinator : ObservableRecipient, IRecen
 
         lock (_stateLock)
         {
-            if (!_generalSettings.ShowRecent)
+            if (_generalSettings.PrivateSession || !_generalSettings.ShowRecent)
                 return;
 
             var items = _items.ToList();

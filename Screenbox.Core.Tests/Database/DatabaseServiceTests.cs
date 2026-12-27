@@ -270,10 +270,11 @@ public sealed class DatabaseServiceTests
         string location = @"C:\Media\movie.mkv";
         TimeSpan expectedPosition = TimeSpan.FromMinutes(42.5);
 
-        List<MediaPlaybackProgress> snapshot = [new MediaPlaybackProgress(location, expectedPosition)];
+        List<MediaPlaybackProgress> snapshot = [new MediaPlaybackProgress(location, expectedPosition) { Hidden = true }];
         await dbService.ReplacePlaybackProgressAsync(snapshot);
 
         List<MediaPlaybackProgress> loadedList = await dbService.LoadPlaybackProgressAsync();
+        await Assert.That(loadedList[0].Hidden).IsTrue();
         await Assert.That(loadedList).HasSingleItem();
         await Assert.That(loadedList[0].Location).IsEqualTo(location);
         await Assert.That(loadedList[0].Position.Ticks).IsEqualTo(expectedPosition.Ticks);
@@ -866,10 +867,12 @@ public sealed class DatabaseServiceTests
         await Assert.That(loaded[0].Id).IsEqualTo(b1.Id);
         await Assert.That(loaded[1].Id).IsEqualTo(b2.Id);
 
+        await dbService.RenameBookmarkAsync(b2.Id, "  Chorus  ");
         await dbService.DeleteBookmarkAsync(b1.Id);
         loaded = await dbService.GetBookmarksAsync(location);
         await Assert.That(loaded.Count).IsEqualTo(1);
         await Assert.That(loaded[0].Id).IsEqualTo(b2.Id);
+        await Assert.That(loaded[0].Label).IsEqualTo("Chorus");
 
         PlaylistRecordDto? kept = await dbService.LoadPlaylistAsync("pl_keep");
         await Assert.That(kept).IsNotNull();

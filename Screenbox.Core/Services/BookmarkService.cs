@@ -27,6 +27,8 @@ public sealed class BookmarkService : IBookmarkService
         return _databaseService.AddBookmarkAsync(location, position, label);
     }
 
+    public Task RenameBookmarkAsync(long id, string label) => _databaseService.RenameBookmarkAsync(id, label);
+
     public Task DeleteBookmarkAsync(long id)
     {
         return _databaseService.DeleteBookmarkAsync(id);

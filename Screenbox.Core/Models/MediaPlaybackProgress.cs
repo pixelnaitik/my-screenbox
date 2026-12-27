@@ -7,6 +7,8 @@ public record MediaPlaybackProgress(string Location, TimeSpan Position)
     public string Location { get; set; } = Location;
     public TimeSpan Position { get; set; } = Position;
 
+    public bool Hidden { get; set; }
+
     public MediaPlaybackProgress() : this(string.Empty, TimeSpan.Zero)
     {
     }

@@ -56,6 +56,30 @@ public sealed partial class HomePage : Page
     {
         if (sender is FrameworkElement { Tag: ContinueWatchingItem item })
         {
+            ViewModel.HideFromHomeCommand.Execute(item);
+        }
+    }
+
+    public static string GetResumeCaption(System.TimeSpan position, System.TimeSpan duration)
+    {
+        string resume = Strings.Resources.ResumeAtTime(Core.Humanizer.ToDuration(position));
+        return duration > position
+            ? $"{resume} · {Strings.Resources.RemainingTimeLabel(Core.Humanizer.ToDuration(duration - position))}"
+            : resume;
+    }
+
+    private void StartOver_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem { Tag: ContinueWatchingItem item })
+        {
+            ViewModel.StartOverCommand.Execute(item);
+        }
+    }
+
+    private void ForgetPosition_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem { Tag: ContinueWatchingItem item })
+        {
             ViewModel.RemoveContinueWatchingCommand.Execute(item);
         }
     }

@@ -106,6 +106,7 @@ public sealed partial class PlayerControls : UserControl
     {
         RebuildPlaybackSpeedMenu();
         RebuildBookmarksMenu();
+        RebuildSleepMenu();
     }
 
     public void FocusFirstButton(FocusState value = FocusState.Programmatic)
@@ -168,6 +169,49 @@ public sealed partial class PlayerControls : UserControl
         return pointA.HasValue || pointB.HasValue;
     }
 
+    private void RebuildSleepMenu()
+    {
+        SleepMenu.Items.Clear();
+        SleepMenu.Text = PlaybackSession.SleepDeadline is { } deadline
+            ? Strings.Resources.SleepUntil(deadline.ToString("t"))
+            : Strings.Resources.SleepTimer;
+        foreach (int minutes in new[] { 15, 30, 45, 60, 90, 0 })
+        {
+            MenuFlyoutItem option = new()
+            {
+                Text = minutes == 0 ? Strings.Resources.CancelSleepTimer : Strings.Resources.SleepMinutes(minutes.ToString()),
+                IsEnabled = minutes > 0 || PlaybackSession.SleepDeadline.HasValue,
+            };
+            option.Click += (_, _) => PlaybackSession.SetSleepTimer(minutes);
+            SleepMenu.Items.Add(option);
+        }
+    }
+
+    private async void RenameBookmark_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: MediaBookmark bookmark }) return;
+        TextBox input = new() { Text = bookmark.Label, MaxLength = 100, Header = Strings.Resources.Bookmarks };
+        ContentDialog dialog = new()
+        {
+            XamlRoot = XamlRoot,
+            Title = Strings.Resources.Rename,
+            Content = input,
+            PrimaryButtonText = Strings.Resources.Save,
+            CloseButtonText = Strings.Resources.Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        input.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(input.Text);
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await PlaybackSession.RenameBookmarkAsync(bookmark, input.Text);
+        }
+        catch (Exception)
+        {
+            await new ContentDialog { XamlRoot = XamlRoot, Title = Strings.Resources.BookmarkSaveError, CloseButtonText = Strings.Resources.Cancel }.ShowAsync();
+        }
+    }
+
     private void RebuildBookmarksMenu()
     {
         BookmarksSubMenu.Items.Clear();
@@ -197,23 +241,30 @@ public sealed partial class PlayerControls : UserControl
             Text = Strings.Resources.Remove,
         };
 
+        MenuFlyoutSubItem renameMenu = new() { Text = Strings.Resources.Rename };
         foreach (MediaBookmark bookmark in PlaybackSession.Bookmarks)
         {
+            string timestamp = Core.Humanizer.ToDuration(bookmark.Position);
+            string caption = bookmark.Label == timestamp ? timestamp : $"{timestamp}  {bookmark.Label}";
+            MenuFlyoutItem rename = new() { Text = caption, Tag = bookmark };
+            rename.Click += RenameBookmark_OnClick;
+            renameMenu.Items.Add(rename);
             BookmarksSubMenu.Items.Add(new MenuFlyoutItem
             {
                 Command = PlaybackSession.JumpToBookmarkCommand,
                 CommandParameter = bookmark,
-                Text = bookmark.Label,
+                Text = caption,
             });
             removeSubMenu.Items.Add(new MenuFlyoutItem
             {
                 Command = PlaybackSession.RemoveBookmarkCommand,
                 CommandParameter = bookmark,
-                Text = bookmark.Label,
+                Text = caption,
             });
         }
 
         BookmarksSubMenu.Items.Add(new MenuFlyoutSeparator());
+        BookmarksSubMenu.Items.Add(renameMenu);
         BookmarksSubMenu.Items.Add(removeSubMenu);
     }
 

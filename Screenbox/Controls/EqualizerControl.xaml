@@ -32,6 +32,7 @@
                 Text="{x:Bind strings:Resources.Equalizer}" />
             <ToggleSwitch
                 x:Name="EnableToggle"
+                AutomationProperties.Name="{x:Bind strings:Resources.Equalizer}"
                 Grid.Column="1"
                 MinWidth="0"
                 VerticalAlignment="Center"
@@ -97,11 +98,13 @@
                 Typography.NumeralAlignment="Tabular" />
         </Grid>
 
-        <Grid
+        <ScrollViewer Grid.Row="3" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+            <Grid
             x:Name="BandsGrid"
-            Grid.Row="3"
+            MinWidth="372"
             ColumnSpacing="4"
             FlowDirection="LeftToRight"
             IsHitTestVisible="{x:Bind PlaybackSession.EqualizerEnabled, Mode=OneWay}" />
+        </ScrollViewer>
     </Grid>
 </UserControl>

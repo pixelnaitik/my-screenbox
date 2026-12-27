@@ -90,7 +90,7 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 
         Selection.SetItemsSource(Recent);
         Selection.PropertyChanged += Selection_OnPropertyChanged;
-        if (_generalSettings.ShowRecent)
+        if (_generalSettings.ShowRecent && !_generalSettings.PrivateSession)
         {
             Recent.SyncItems(_recentContext.Recent);
         }
@@ -100,7 +100,7 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 
     public void Receive(PropertyChangedMessage<IReadOnlyList<IRecentItem>> message)
     {
-        if (ReferenceEquals(message.Sender, _recentContext) && _generalSettings.ShowRecent)
+        if (ReferenceEquals(message.Sender, _recentContext) && _generalSettings.ShowRecent && !_generalSettings.PrivateSession)
         {
             _dispatcherQueue.TryExecuteOrEnqueue(() => Recent.SyncItems(message.NewValue));
         }
@@ -108,7 +108,7 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 
     public async void OnLoaded()
     {
-        if (_generalSettings.ShowRecent)
+        if (_generalSettings.ShowRecent && !_generalSettings.PrivateSession)
         {
             Recent.SyncItems(_recentContext.Recent);
             await _recentMediaCoordinator.LoadAsync();
@@ -124,6 +124,12 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 
     public async Task RefreshContinueWatchingAsync()
     {
+        if (_generalSettings.PrivateSession || !_generalSettings.ShowContinueWatching)
+        {
+            ContinueWatching.Clear();
+            return;
+        }
+
         if (!_playbackProgressTracker.IsLoaded)
         {
             await _playbackProgressTracker.LoadFromDiskAsync();
@@ -153,7 +159,7 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
                 break;
             }
 
-            if (knownVideos.TryGetValue(entry.Location, out MediaViewModel? media))
+            if (!entry.Hidden && knownVideos.TryGetValue(entry.Location, out MediaViewModel? media))
             {
                 items.Add(new ContinueWatchingItem(media, entry.Position));
             }
@@ -177,7 +183,30 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
             return;
         }
 
-        Messenger.Send(new PlayMediaMessage(item.Media, false));
+        Messenger.Send(new PlayMediaMessage(item.Media, true) { StartPosition = item.Position });
+    }
+
+    [RelayCommand]
+    private void StartOver(ContinueWatchingItem item)
+    {
+        Messenger.Send(new PlayMediaMessage(item.Media, true) { StartPosition = System.TimeSpan.Zero });
+    }
+
+    [RelayCommand]
+    private async Task HideFromHomeAsync(ContinueWatchingItem item)
+    {
+        string location = item.Media.Location;
+        _playbackProgressTracker.SetHidden(location, true);
+        ContinueWatching.Remove(item);
+        await _playbackProgressTracker.SaveToDiskAsync();
+        Messenger.Send(new NotificationMessage(Enums.NotificationLevel.Info, Enums.NotificationKind.HiddenFromHome,
+            actionCommand: new AsyncRelayCommand(async () =>
+            {
+                Messenger.Send(new CloseNotificationMessage());
+                _playbackProgressTracker.SetHidden(location, false);
+                await _playbackProgressTracker.SaveToDiskAsync();
+                await RefreshContinueWatchingAsync();
+            })));
     }
 
     [RelayCommand]

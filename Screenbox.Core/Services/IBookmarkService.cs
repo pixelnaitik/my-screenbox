@@ -13,4 +13,7 @@ public interface IBookmarkService
     Task<IReadOnlyList<MediaBookmark>> GetBookmarksAsync(string location);
     Task<MediaBookmark> AddBookmarkAsync(string location, TimeSpan position, string label);
     Task DeleteBookmarkAsync(long id);
+
+    /// <summary>Updates only the label on a saved bookmark.</summary>
+    Task RenameBookmarkAsync(long id, string label);
 }

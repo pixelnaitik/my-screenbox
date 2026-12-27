@@ -137,9 +137,9 @@ public static class TimelinePreviewHelper
             return 0;
         }
 
-        double relative = pointerX / trackWidth;
-        double thumbOffset = thumbWidth > 0 ? thumbWidth * (relative - 0.5) : 0;
-        return Math.Clamp((pointerX + thumbOffset) / trackWidth, 0, 1);
+        // The thumb centre travels between the two half-thumb insets.
+        double inset = thumbWidth > 0 && thumbWidth < trackWidth ? thumbWidth / 2 : 0;
+        return Math.Clamp((pointerX - inset) / (trackWidth - 2 * inset), 0, 1);
     }
 
     /// <summary>

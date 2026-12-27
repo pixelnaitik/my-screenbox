@@ -67,6 +67,19 @@ public sealed partial class DatabaseService
     }
 
     /// <inheritdoc />
+    public async Task RenameBookmarkAsync(long id, string label)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        await EnsureInitializedAsync().ConfigureAwait(false);
+        using SqliteConnection connection = CreateConnection();
+        using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE media_bookmarks SET label = $label WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$label", label.Trim());
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
     public async Task DeleteBookmarkAsync(long id)
     {
         await EnsureInitializedAsync().ConfigureAwait(false);

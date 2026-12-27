@@ -1509,5 +1509,86 @@
   <data name="StatsFrameActivity" xml:space="preserve">
     <value>Decoded frames / sample</value>
   </data>
+  <data name="PrivateSession" xml:space="preserve">
+    <value>Private session</value>
+  </data>
+  <data name="PrivateSessionHelp" xml:space="preserve">
+    <value>Hide Home history and pause recent media and position updates until you turn this off or restart Screenbox.</value>
+  </data>
+  <data name="ShowContinueWatching" xml:space="preserve">
+    <value>Show Continue Watching on Home</value>
+  </data>
+  <data name="HideFromHome" xml:space="preserve">
+    <value>Hide from Home</value>
+  </data>
+  <data name="HiddenFromHome" xml:space="preserve">
+    <value>Hidden from Home. Your playback position is saved.</value>
+  </data>
+  <data name="ForgetPosition" xml:space="preserve">
+    <value>Forget playback position</value>
+  </data>
+  <data name="StartOver" xml:space="preserve">
+    <value>Start over</value>
+  </data>
+  <data name="UndoAction" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="RetryPlayback" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="PlaybackUnavailable" xml:space="preserve">
+    <value>Check the file or network connection and try again.</value>
+  </data>
+  <data name="ResumeAtTime" xml:space="preserve">
+    <value>Resume at {0}</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="RemainingTimeLabel" xml:space="preserve">
+    <value>{0} left</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="SleepTimer" xml:space="preserve">
+    <value>Sleep timer</value>
+  </data>
+  <data name="SleepMinutes" xml:space="preserve">
+    <value>{0} minutes</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="SleepUntil" xml:space="preserve">
+    <value>Pause at {0}</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="CancelSleepTimer" xml:space="preserve">
+    <value>Cancel timer</value>
+  </data>
+  <data name="FindSetting" xml:space="preserve">
+    <value>Search settings</value>
+  </data>
+  <data name="CustomShortcuts" xml:space="preserve">
+    <value>Custom player shortcuts</value>
+  </data>
+  <data name="ShortcutDescription" xml:space="preserve">
+    <value>Choose extra Ctrl + Shift shortcuts. Built-in keys still work.</value>
+  </data>
+  <data name="ShortcutDisabled" xml:space="preserve">
+    <value>Unassigned</value>
+  </data>
+  <data name="DuplicateShortcut" xml:space="preserve">
+    <value>Already assigned to another action</value>
+  </data>
+  <data name="EqualizerBandLabel" xml:space="preserve">
+    <value>{0} Hz, gain in decibels</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="InvalidLoopEnd" xml:space="preserve">
+    <value>Choose an end after {0}</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="BookmarkSaveError" xml:space="preserve">
+    <value>Could not rename this bookmark.</value>
+  </data>
+  <data name="NoSettingMatches" xml:space="preserve">
+    <value>No matching settings</value>
+  </data>
 </root>
 

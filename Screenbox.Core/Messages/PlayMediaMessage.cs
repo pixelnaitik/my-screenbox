@@ -5,6 +5,8 @@ namespace Screenbox.Core.Messages;
 
 public sealed class PlayMediaMessage : ValueChangedMessage<MediaViewModel>
 {
+    public System.TimeSpan? StartPosition { get; init; }
+
     public bool Existing { get; }
 
     public PlayMediaMessage(MediaViewModel value, bool existing = false) : base(value)

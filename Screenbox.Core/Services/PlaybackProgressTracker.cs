@@ -75,6 +75,7 @@ public sealed partial class PlaybackProgressTracker : ObservableRecipient, IPlay
             }
         }
 
+        item.Hidden = false;
         _updateCache = item;
     }
 
@@ -86,6 +87,14 @@ public sealed partial class PlaybackProgressTracker : ObservableRecipient, IPlay
     public IReadOnlyList<MediaPlaybackProgress> GetAllProgress()
     {
         return _progressList.Where(static x => x.Position > TimeSpan.Zero).ToList();
+    }
+
+    public void SetHidden(string location, bool hidden)
+    {
+        if (_progressList.Find(x => x.Location == location) is { } item)
+        {
+            item.Hidden = hidden;
+        }
     }
 
     public void RemovePosition(string location)
@@ -111,7 +120,7 @@ public sealed partial class PlaybackProgressTracker : ObservableRecipient, IPlay
     public async Task SaveToDiskAsync()
     {
         // Snapshot the list on the calling thread before going async.
-        var snapshot = new List<MediaPlaybackProgress>(_progressList);
+        var snapshot = _progressList.ConvertAll(item => item with { });
         try
         {
             await _databaseService.ReplacePlaybackProgressAsync(snapshot);
