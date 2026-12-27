@@ -21,6 +21,7 @@ namespace Screenbox.Core.ViewModels;
 
 public sealed partial class PlayerControlsViewModel : ObservableRecipient,
     IRecipient<SettingChangedMessage<PlayerSettingsContext, bool>>,
+    IRecipient<SettingChangedMessage<PlayerSettingsContext, int>>,
     IRecipient<PropertyChangedMessage<IMediaPlayer?>>,
     IRecipient<TogglePlayPauseMessage>,
     IRecipient<TrackNavigationMessage>,
@@ -44,11 +45,13 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
 
     [ObservableProperty] public partial bool IsPlaying { get; set; }
     [ObservableProperty] public partial bool IsFullscreen { get; set; }
-    [ObservableProperty] public partial string? TitleName { get; set; } // TODO: Handle VLC title name
+    [ObservableProperty] public partial string? TitleName { get; set; }
     [ObservableProperty] public partial bool IsAdvancedModeActive { get; set; }
     [ObservableProperty] public partial bool IsMinimal { get; set; }
     [ObservableProperty] public partial bool PlayerShowChapters { get; set; }
     [ObservableProperty] public partial bool IsDisplayingRemainingTime { get; set; }
+    [ObservableProperty] public partial int RewindStep { get; set; }
+    [ObservableProperty] public partial int FastForwardStep { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShouldBeAdaptive))]
@@ -56,12 +59,15 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveSnapshotCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CopySnapshotCommand))]
     public partial bool HasVideo { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PlayPauseCommand))]
     [NotifyCanExecuteChangedFor(nameof(SkipBackward5SecondsCommand))]
     [NotifyCanExecuteChangedFor(nameof(SkipForward5SecondsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SkipBackwardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SkipForwardCommand))]
     public partial bool HasActiveItem { get; set; }
 
     private IMediaPlayer? MediaPlayer => _playerContext.MediaPlayer;
@@ -91,6 +97,9 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
         IsMinimal = true;
         IsDisplayingRemainingTime = playerSettings.ShowRemainingTime;
         PlayerShowChapters = playerSettings.ShowChapters;
+        RewindStep = playerSettings.RewindStep;
+        FastForwardStep = playerSettings.FastForwardStep;
+        TitleName = playQueue.CurrentItem?.Media.Name;
         PlayQueue = playQueue;
         PlayQueue.PropertyChanged += PlayQueueOnPropertyChanged;
 
@@ -101,6 +110,7 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
         }
 
         Messenger.Register<SettingChangedMessage<PlayerSettingsContext, bool>>(this);
+        Messenger.Register<SettingChangedMessage<PlayerSettingsContext, int>>(this);
         Messenger.Register<PropertyChangedMessage<IMediaPlayer?>>(this);
         Messenger.Register<TogglePlayPauseMessage>(this);
         Messenger.Register<TrackNavigationMessage>(this);
@@ -118,6 +128,18 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
         else if (message.PropertyName == nameof(PlayerSettingsContext.AdvancedMode))
         {
             IsAdvancedModeActive = message.NewValue;
+        }
+    }
+
+    public void Receive(SettingChangedMessage<PlayerSettingsContext, int> message)
+    {
+        if (message.PropertyName == nameof(PlayerSettingsContext.RewindStep))
+        {
+            RewindStep = message.NewValue;
+        }
+        else if (message.PropertyName == nameof(PlayerSettingsContext.FastForwardStep))
+        {
+            FastForwardStep = message.NewValue;
         }
     }
 
@@ -274,6 +296,7 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
         {
             case nameof(PlayQueueContext.CurrentItem):
                 HasActiveItem = PlayQueue.CurrentItem is not null;
+                TitleName = PlayQueue.CurrentItem?.Media.Name;
                 Messenger.Send(new ResetPlaybackSessionMessage());
                 break;
         }
@@ -395,6 +418,33 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
     private void SkipForward5Seconds()
     {
         Messenger.SendSeekWithStatus(TimeSpan.FromSeconds(5));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasActiveItem))]
+    private void SkipBackward()
+    {
+        Messenger.SendSeekWithStatus(TimeSpan.FromSeconds(-Math.Max(1, _playerSettings.RewindStep)));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasActiveItem))]
+    private void SkipForward()
+    {
+        Messenger.SendSeekWithStatus(TimeSpan.FromSeconds(Math.Max(1, _playerSettings.FastForwardStep)));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasVideo))]
+    private async Task CopySnapshotAsync()
+    {
+        if (MediaPlayer?.PlaybackState is not (MediaPlaybackState.Paused or MediaPlaybackState.Playing)) return;
+        try
+        {
+            await _filesService.CopySnapshotToClipboardAsync(MediaPlayer);
+            Messenger.Send(new PlayerOsdUpdateMessage(PlaybackCommandKind.FrameCopied).ShowMessage());
+        }
+        catch (Exception e)
+        {
+            Messenger.Send(new NotificationMessage(NotificationLevel.Error, NotificationKind.FrameSaveFailed, message: e.Message));
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasActiveItem))]

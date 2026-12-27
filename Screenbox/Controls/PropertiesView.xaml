@@ -2,22 +2,21 @@
     x:Class="Screenbox.Controls.PropertiesView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:converters="using:Screenbox.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:helpers="using:Screenbox.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:Screenbox.Core.Models"
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:strings="using:Screenbox.Strings"
-    d:DesignHeight="300"
-    d:DesignWidth="400"
+    d:DesignHeight="400"
+    d:DesignWidth="480"
     mc:Ignorable="d">
     <UserControl.Resources>
         <DataTemplate x:Key="PropertyItemTemplate" x:DataType="models:MediaMetadata">
             <UserControl>
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="0.6*" />
+                        <ColumnDefinition Width="0.58*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -72,84 +71,146 @@
         <muxc:StackLayout
             x:Key="PropertyStackLayout"
             Orientation="Vertical"
+            Spacing="10" />
+
+        <muxc:StackLayout
+            x:Key="TrackGroupStackLayout"
+            Orientation="Vertical"
             Spacing="12" />
+
+        <DataTemplate x:Key="TrackGroupTemplate" x:DataType="models:TrackPropertyGroup">
+            <StackPanel
+                Padding="10"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource ControlCornerRadius}"
+                Spacing="8">
+                <TextBlock
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Subtitle}"
+                    TextTrimming="CharacterEllipsis"
+                    Visibility="{x:Bind Subtitle, Converter={StaticResource StringVisibilityConverter}}" />
+                <muxc:ItemsRepeater
+                    ItemTemplate="{StaticResource PropertyItemTemplate}"
+                    ItemsSource="{x:Bind Properties}"
+                    Layout="{StaticResource PropertyStackLayout}" />
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
-    <ScrollViewer HorizontalScrollMode="Disabled" ZoomMode="Disabled">
-        <StackPanel Orientation="Vertical">
-            <muxc:Expander
-                Margin="{StaticResource BottomLargeMargin}"
-                HorizontalAlignment="Stretch"
-                Header="{x:Bind strings:Resources.Media}"
-                IsExpanded="True">
-                <muxc:ItemsRepeater
-                    ItemTemplate="{StaticResource PropertyItemTemplate}"
-                    ItemsSource="{x:Bind ViewModel.MediaProperties}"
-                    Layout="{StaticResource PropertyStackLayout}" />
-            </muxc:Expander>
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <muxc:Expander
-                Margin="{StaticResource BottomLargeMargin}"
-                HorizontalAlignment="Stretch"
-                Header="{x:Bind strings:Resources.Video}"
-                IsExpanded="True"
-                Visibility="{x:Bind ViewModel.VideoProperties, Converter={StaticResource CollectionVisibilityConverter}}">
-                <muxc:ItemsRepeater
-                    ItemTemplate="{StaticResource PropertyItemTemplate}"
-                    ItemsSource="{x:Bind ViewModel.VideoProperties}"
-                    Layout="{StaticResource PropertyStackLayout}" />
-            </muxc:Expander>
+        <Button
+            x:Name="CopyAllButton"
+            Grid.Row="0"
+            HorizontalAlignment="Right"
+            Click="CopyAllButton_OnClick"
+            Style="{StaticResource SubtleButtonStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                <TextBlock x:Name="CopyAllButtonText" Text="{x:Bind strings:Resources.CopyAll}" />
+            </StackPanel>
+        </Button>
 
-            <muxc:Expander
-                Margin="{StaticResource BottomLargeMargin}"
-                HorizontalAlignment="Stretch"
-                Header="{x:Bind strings:Resources.Music}"
-                IsExpanded="True"
-                Visibility="{x:Bind ViewModel.AudioProperties, Converter={StaticResource CollectionVisibilityConverter}}">
-                <muxc:ItemsRepeater
-                    ItemTemplate="{StaticResource PropertyItemTemplate}"
-                    ItemsSource="{x:Bind ViewModel.AudioProperties}"
-                    Layout="{StaticResource PropertyStackLayout}" />
-            </muxc:Expander>
-
-            <muxc:Expander
-                Margin="{StaticResource BottomLargeMargin}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
-                Header="{x:Bind strings:Resources.File}"
-                IsExpanded="True">
-                <StackPanel Orientation="Vertical">
+        <ScrollViewer
+            Grid.Row="1"
+            HorizontalScrollMode="Disabled"
+            ZoomMode="Disabled">
+            <StackPanel Orientation="Vertical">
+                <muxc:Expander
+                    Margin="{StaticResource BottomLargeMargin}"
+                    HorizontalAlignment="Stretch"
+                    Header="{x:Bind strings:Resources.Media}"
+                    IsExpanded="True"
+                    Visibility="{x:Bind ViewModel.MediaProperties, Converter={StaticResource CollectionVisibilityConverter}}">
                     <muxc:ItemsRepeater
                         ItemTemplate="{StaticResource PropertyItemTemplate}"
-                        ItemsSource="{x:Bind ViewModel.FileProperties}"
-                        Layout="{StaticResource PropertyStackLayout}"
-                        Visibility="{x:Bind ViewModel.FileProperties, Converter={StaticResource CollectionVisibilityConverter}}" />
+                        ItemsSource="{x:Bind ViewModel.MediaProperties}"
+                        Layout="{StaticResource PropertyStackLayout}" />
+                </muxc:Expander>
 
-                    <TextBlock
-                        x:Name="LocationTitleText"
-                        Margin="{StaticResource TopMediumMargin}"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{x:Bind strings:Resources.PropertyFileLocation}"
-                        TextTrimming="CharacterEllipsis" />
+                <muxc:Expander
+                    Margin="{StaticResource BottomLargeMargin}"
+                    HorizontalAlignment="Stretch"
+                    Header="{x:Bind strings:Resources.Video}"
+                    IsExpanded="True"
+                    Visibility="{x:Bind ViewModel.VideoTrackGroups, Converter={StaticResource CollectionVisibilityConverter}}">
+                    <muxc:ItemsRepeater
+                        ItemTemplate="{StaticResource TrackGroupTemplate}"
+                        ItemsSource="{x:Bind ViewModel.VideoTrackGroups}"
+                        Layout="{StaticResource TrackGroupStackLayout}" />
+                </muxc:Expander>
 
-                    <TextBlock
-                        x:Name="LocationText"
-                        Margin="{StaticResource BottomMediumMargin}"
-                        HorizontalAlignment="Left"
-                        IsTextSelectionEnabled="True"
-                        Text="{x:Bind Media.Location}"
-                        TextWrapping="Wrap" />
+                <muxc:Expander
+                    Margin="{StaticResource BottomLargeMargin}"
+                    HorizontalAlignment="Stretch"
+                    Header="{x:Bind strings:Resources.Audio}"
+                    IsExpanded="True"
+                    Visibility="{x:Bind ViewModel.AudioTrackGroups, Converter={StaticResource CollectionVisibilityConverter}}">
+                    <muxc:ItemsRepeater
+                        ItemTemplate="{StaticResource TrackGroupTemplate}"
+                        ItemsSource="{x:Bind ViewModel.AudioTrackGroups}"
+                        Layout="{StaticResource TrackGroupStackLayout}" />
+                </muxc:Expander>
 
-                    <HyperlinkButton
-                        Margin="{StaticResource InfoBarHyperlinkButtonMargin}"
-                        HorizontalAlignment="Left"
-                        Command="{x:Bind ViewModel.OpenFileLocationCommand}"
-                        Content="{x:Bind strings:Resources.OpenFileLocation}" />
-                </StackPanel>
-            </muxc:Expander>
-        </StackPanel>
-    </ScrollViewer>
+                <muxc:Expander
+                    Margin="{StaticResource BottomLargeMargin}"
+                    HorizontalAlignment="Stretch"
+                    Header="{x:Bind strings:Resources.Subtitles}"
+                    IsExpanded="False"
+                    Visibility="{x:Bind ViewModel.SubtitleTrackGroups, Converter={StaticResource CollectionVisibilityConverter}}">
+                    <muxc:ItemsRepeater
+                        ItemTemplate="{StaticResource TrackGroupTemplate}"
+                        ItemsSource="{x:Bind ViewModel.SubtitleTrackGroups}"
+                        Layout="{StaticResource TrackGroupStackLayout}" />
+                </muxc:Expander>
+
+                <muxc:Expander
+                    Margin="{StaticResource BottomLargeMargin}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Header="{x:Bind strings:Resources.File}"
+                    IsExpanded="True">
+                    <StackPanel Orientation="Vertical">
+                        <muxc:ItemsRepeater
+                            ItemTemplate="{StaticResource PropertyItemTemplate}"
+                            ItemsSource="{x:Bind ViewModel.FileProperties}"
+                            Layout="{StaticResource PropertyStackLayout}"
+                            Visibility="{x:Bind ViewModel.FileProperties, Converter={StaticResource CollectionVisibilityConverter}}" />
+
+                        <TextBlock
+                            x:Name="LocationTitleText"
+                            Margin="{StaticResource TopMediumMargin}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind strings:Resources.PropertyFileLocation}"
+                            TextTrimming="CharacterEllipsis" />
+
+                        <TextBlock
+                            x:Name="LocationText"
+                            Margin="{StaticResource BottomMediumMargin}"
+                            HorizontalAlignment="Left"
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind Media.Location}"
+                            TextWrapping="Wrap" />
+
+                        <HyperlinkButton
+                            Margin="{StaticResource InfoBarHyperlinkButtonMargin}"
+                            HorizontalAlignment="Left"
+                            Command="{x:Bind ViewModel.OpenFileLocationCommand}"
+                            Content="{x:Bind strings:Resources.OpenFileLocation}" />
+                    </StackPanel>
+                </muxc:Expander>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

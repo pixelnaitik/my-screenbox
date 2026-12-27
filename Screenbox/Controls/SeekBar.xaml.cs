@@ -6,6 +6,7 @@ using System.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.WinUI;
 using Screenbox.Core;
+using Screenbox.Core.Enums;
 using Screenbox.Core.Helpers;
 using Screenbox.Core.ViewModels;
 using Windows.Devices.Input;
@@ -26,12 +27,18 @@ public sealed partial class SeekBar : UserControl
 {
     private const double PreviewGapAboveTrack = 4.0;
     private const double EdgeOverflowAllowance = 10.0;
-    private const double CardHorizontalBorderAndPadding = 8.0; // 3px padding + 1px border on each side
-    private const double CardVerticalBorderAndPadding = 8.0;   // 3px padding + 1px border on each side
+    private const double CardHorizontalBorderAndPadding = 8.0;
+    private const double CardVerticalBorderAndPadding = 8.0;
     private const double TimestampRowHeight = 20.0;
+    private const double ChapterRowHeight = 16.0;
     private const double ImageToTimestampSpacing = 3.0;
-    private const double GlideSmoothingRate = 34.0;
+    private const double GlideSmoothingRate = 52.0;
+    private const uint CompactMaxWidth = 136;
+    private const uint CompactMaxHeight = 92;
     private const int MaxCachedBitmaps = 48;
+    private const double ExactSlotMs = 250.0;
+    private const double ExactRefineDelayMs = 250.0;
+    private const double UnfreezeMoveThresholdPx = 4.0;
 
     public static readonly DependencyProperty ProgressOnlyProperty = DependencyProperty.Register(
         nameof(ProgressOnly),
@@ -47,18 +54,28 @@ public sealed partial class SeekBar : UserControl
 
     internal SeekBarViewModel ViewModel => (SeekBarViewModel)DataContext;
 
+    private readonly PlaybackSessionViewModel _playbackSession;
     private readonly Stopwatch _renderClock = new();
+    private readonly DispatcherTimer _exactRefineTimer;
     private readonly Dictionary<long, LinkedListNode<BitmapCacheEntry>> _bitmapCacheMap = new();
     private readonly LinkedList<BitmapCacheEntry> _bitmapCacheOrder = new();
 
     private Thumb? _seekBarThumb;
     private CancellationTokenSource? _previewCts;
+    private CancellationTokenSource? _exactRefineCts;
     private bool _isPointerInside;
     private bool _isPointerDragging;
     private bool _isPreviewVisible;
     private bool _isRenderingSubscribed;
+    private bool _isViewModelsSubscribed;
     private bool _isDecodingFrame;
+    private bool _isDecodingExactFrame;
+    private bool _isPreviewFrozenAfterClick;
+    private double _frozenPointerX;
     private bool _positionNeedsSnap = true;
+    private long _displayedExactSlot = -1;
+    private long _pendingExactSlot = -1;
+    private TimeSpan _pendingExactTime;
     private double _targetPointerX;
     private double _targetLeft;
     private double _currentLeft;
@@ -67,13 +84,16 @@ public sealed partial class SeekBar : UserControl
     private double _lastFrameSizeWidth = -1;
     private double _lastFrameSizeHeight = -1;
     private bool _lastHasVideoPreview;
-    private double _lastTimestampWidth;
+    private bool _lastCompactMode;
+    private bool _lastHasChapter;
+    private double _measuredTimestampOnlyWidth = 56;
     private long _displayedBucket = -1;
     private long _queuedBucket = -1;
     private TimeSpan _queuedBucketTime;
     private int _renderedMediaVersion = -1;
     private long _lastRenderTimestampTicks;
     private string _lastTimeText = string.Empty;
+    private string _lastChapterText = string.Empty;
 
     private readonly record struct BitmapCacheEntry(long BucketIndex, BitmapImage Image);
 
@@ -81,10 +101,22 @@ public sealed partial class SeekBar : UserControl
     {
         this.InitializeComponent();
         DataContext = Ioc.Default.GetRequiredService<SeekBarViewModel>();
+        _playbackSession = Ioc.Default.GetRequiredService<PlaybackSessionViewModel>();
         RegisterSeekBarPointerHandlers();
 
         PreviewContainer.SizeChanged += PreviewContainer_OnSizeChanged;
-        ViewModel.PropertyChanged += ViewModelOnPropertyChanged;
+        _exactRefineTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(ExactRefineDelayMs),
+        };
+        _exactRefineTimer.Tick += ExactRefineTimer_OnTick;
+        SubscribeViewModels();
+    }
+
+    private void SeekBar_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        SubscribeViewModels();
+        ApplyPreviewVideoTransform(_playbackSession.VideoTransform);
     }
 
     private void SeekBar_OnUnloaded(object sender, RoutedEventArgs e)
@@ -92,6 +124,31 @@ public sealed partial class SeekBar : UserControl
         HidePreview(immediate: true);
         StopRenderingSubscription();
         CancelPendingFrameDecode();
+        UnsubscribeViewModels();
+    }
+
+    private void SubscribeViewModels()
+    {
+        if (_isViewModelsSubscribed)
+        {
+            return;
+        }
+
+        ViewModel.PropertyChanged += ViewModelOnPropertyChanged;
+        _playbackSession.PropertyChanged += PlaybackSessionOnPropertyChanged;
+        _isViewModelsSubscribed = true;
+    }
+
+    private void UnsubscribeViewModels()
+    {
+        if (!_isViewModelsSubscribed)
+        {
+            return;
+        }
+
+        ViewModel.PropertyChanged -= ViewModelOnPropertyChanged;
+        _playbackSession.PropertyChanged -= PlaybackSessionOnPropertyChanged;
+        _isViewModelsSubscribed = false;
     }
 
     private void PreviewContainer_OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -100,8 +157,24 @@ public sealed partial class SeekBar : UserControl
         {
             _cachedPreviewWidth = e.NewSize.Width;
             _cachedPreviewHeight = e.NewSize.Height;
+            if (!ViewModel.HasVideoPreview && !_lastHasChapter)
+            {
+                _measuredTimestampOnlyWidth = e.NewSize.Width;
+            }
+
             UpdatePreviewVerticalOffset();
             UpdateTargetHorizontalOffset();
+        }
+    }
+
+    private void PlaybackSessionOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PlaybackSessionViewModel.VideoTransform))
+        {
+            ApplyPreviewVideoTransform(_playbackSession.VideoTransform);
+            UpdatePreviewFrameSizeIfNeeded();
+            UpdateTargetHorizontalOffset();
+            UpdatePreviewVerticalOffset();
         }
     }
 
@@ -118,11 +191,25 @@ public sealed partial class SeekBar : UserControl
             case nameof(ViewModel.HasVideoPreview):
             case nameof(ViewModel.PreviewVideoWidth):
             case nameof(ViewModel.PreviewVideoHeight):
+            case nameof(ViewModel.IsCompactMode):
                 UpdatePreviewFrameSizeIfNeeded();
                 UpdateTargetHorizontalOffset();
                 UpdatePreviewVerticalOffset();
                 break;
         }
+    }
+
+    private void ApplyPreviewVideoTransform(VideoTransform transform)
+    {
+        PreviewImageTransform.Rotation = transform switch
+        {
+            VideoTransform.Rotate90 or VideoTransform.Transpose => 90,
+            VideoTransform.Rotate180 => 180,
+            VideoTransform.Rotate270 or VideoTransform.AntiTranspose => 270,
+            _ => 0,
+        };
+        PreviewImageTransform.ScaleX = transform is VideoTransform.FlipHorizontal or VideoTransform.Transpose or VideoTransform.AntiTranspose ? -1 : 1;
+        PreviewImageTransform.ScaleY = transform == VideoTransform.FlipVertical ? -1 : 1;
     }
 
     private void RegisterSeekBarPointerHandlers()
@@ -143,8 +230,7 @@ public sealed partial class SeekBar : UserControl
         }
 
         _isPointerDragging = true;
-        PointerPoint pointerPoint = e.GetCurrentPoint(SeekBarSlider);
-        HandleScrubPointerUpdate(pointerPoint);
+        FreezePreviewAtCurrentFrame(e.GetCurrentPoint(SeekBarSlider).Position.X);
     }
 
     private void PointerReleasedEventHandler(object sender, PointerRoutedEventArgs e)
@@ -153,17 +239,23 @@ public sealed partial class SeekBar : UserControl
         _isPointerDragging = false;
         ViewModel.OnSeekBarPointerEvent(false);
 
-        if (wasDragging && !IsPointerWithinSlider(e.GetCurrentPoint(SeekBarSlider).Position))
+        Windows.Foundation.Point releasePos = e.GetCurrentPoint(SeekBarSlider).Position;
+        if (wasDragging && !IsPointerWithinSlider(releasePos))
         {
+            _isPreviewFrozenAfterClick = false;
             _isPointerInside = false;
             ViewModel.ShouldShowPreview = false;
             HidePreview(immediate: false);
+        }
+        else if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            // Keep the displayed thumbnail frozen right after clicking so no late frame pops in.
+            FreezePreviewAtCurrentFrame(releasePos.X);
         }
     }
 
     private void PointerMovedEventHandler(object s, PointerRoutedEventArgs e)
     {
-        // Do not show hover-only preview popups for touch input.
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch && !_isPointerDragging)
         {
             return;
@@ -175,7 +267,30 @@ public sealed partial class SeekBar : UserControl
         }
 
         PointerPoint pointerPoint = e.GetCurrentPoint(SeekBarSlider);
+        if (_isPreviewFrozenAfterClick)
+        {
+            if (Math.Abs(pointerPoint.Position.X - _frozenPointerX) < UnfreezeMoveThresholdPx)
+            {
+                return;
+            }
+
+            _isPreviewFrozenAfterClick = false;
+        }
+
         HandleScrubPointerUpdate(pointerPoint);
+    }
+
+    private void FreezePreviewAtCurrentFrame(double pointerX)
+    {
+        StopExactFrameRefine();
+        CancelPendingFrameDecode();
+        StopRenderingSubscription();
+        _queuedBucket = -1;
+        _isPreviewFrozenAfterClick = true;
+        _frozenPointerX = Math.Clamp(pointerX, 0, Math.Max(0, SeekBarSlider.ActualWidth));
+        // Snap immediately so the card never drifts horizontally for several frames after clicking.
+        _currentLeft = _targetLeft;
+        PreviewTranslateTransform.X = _targetLeft;
     }
 
     private void SeekBarSlider_OnPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -199,6 +314,7 @@ public sealed partial class SeekBar : UserControl
             return;
         }
 
+        _isPreviewFrozenAfterClick = false;
         _isPointerInside = false;
         ViewModel.ShouldShowPreview = false;
         HidePreview(immediate: false);
@@ -219,7 +335,6 @@ public sealed partial class SeekBar : UserControl
         _seekBarThumb = SeekBarSlider.FindDescendant<Thumb>();
         if (_seekBarThumb != null)
         {
-            // When Thumb is pressed, it hijacks pointer events until it's released.
             _seekBarThumb.PointerReleased += SeekBarThumb_PointerReleased;
         }
     }
@@ -227,11 +342,17 @@ public sealed partial class SeekBar : UserControl
     private void SeekBarThumb_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         _isPointerDragging = false;
-        if (!IsPointerWithinSlider(e.GetCurrentPoint(SeekBarSlider).Position))
+        Windows.Foundation.Point releasePos = e.GetCurrentPoint(SeekBarSlider).Position;
+        if (!IsPointerWithinSlider(releasePos))
         {
+            _isPreviewFrozenAfterClick = false;
             _isPointerInside = false;
             ViewModel.ShouldShowPreview = false;
             HidePreview(immediate: false);
+        }
+        else if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            FreezePreviewAtCurrentFrame(releasePos.X);
         }
     }
 
@@ -258,7 +379,7 @@ public sealed partial class SeekBar : UserControl
         }
 
         _targetPointerX = Math.Clamp(pointerPoint.Position.X, 0, SeekBarSlider.ActualWidth);
-        UpdatePreviewTime(_targetPointerX);
+        UpdatePreviewTimeAndChapter(_targetPointerX);
         UpdatePreviewFrameSizeIfNeeded();
         UpdatePreviewVerticalOffset();
         UpdateTargetHorizontalOffset();
@@ -280,7 +401,7 @@ public sealed partial class SeekBar : UserControl
         StartRenderingSubscription();
     }
 
-    private void UpdatePreviewTime(double pointerX)
+    private void UpdatePreviewTimeAndChapter(double pointerX)
     {
         double thumbWidth = _seekBarThumb?.ActualWidth ?? 0;
         double normalizedPosition = TimelinePreviewHelper.ComputeNormalizedPosition(
@@ -288,15 +409,32 @@ public sealed partial class SeekBar : UserControl
             SeekBarSlider.ActualWidth,
             thumbWidth);
         ViewModel.UpdatePreviewTime(normalizedPosition);
+
         string text = Humanizer.ToDuration(ViewModel.PreviewTime);
         if (!string.Equals(_lastTimeText, text, StringComparison.Ordinal))
         {
             _lastTimeText = text;
             PreviewTimeText.Text = text;
-            if (!ViewModel.HasVideoPreview)
+            if (!ViewModel.HasVideoPreview && !_lastHasChapter)
             {
-                _lastTimestampWidth = Math.Max(48, (text.Length * 8.0) + 20.0);
-                _cachedPreviewWidth = _lastTimestampWidth;
+                _cachedPreviewWidth = Math.Max(_measuredTimestampOnlyWidth, 48);
+            }
+        }
+
+        string? chapterTitle = ViewModel.IsCompactMode
+            ? null
+            : TimelinePreviewHelper.FindChapterTitle(ViewModel.Chapters, TimeSpan.FromMilliseconds(ViewModel.PreviewTime));
+        string safeChapter = chapterTitle ?? string.Empty;
+        if (!string.Equals(_lastChapterText, safeChapter, StringComparison.Ordinal))
+        {
+            _lastChapterText = safeChapter;
+            bool hasChapter = safeChapter.Length > 0;
+            PreviewChapterText.Text = safeChapter;
+            PreviewChapterText.Visibility = hasChapter ? Visibility.Visible : Visibility.Collapsed;
+            if (_lastHasChapter != hasChapter)
+            {
+                _lastHasChapter = hasChapter;
+                UpdatePreviewFrameSizeIfNeeded();
             }
         }
     }
@@ -304,38 +442,60 @@ public sealed partial class SeekBar : UserControl
     private void UpdatePreviewFrameSizeIfNeeded()
     {
         bool hasVideo = ViewModel.HasVideoPreview;
+        bool compact = ViewModel.IsCompactMode;
+        double extraChapterHeight = _lastHasChapter ? ChapterRowHeight + ImageToTimestampSpacing : 0;
+
         if (!hasVideo)
         {
-            if (_lastHasVideoPreview || _lastFrameSizeWidth != 0 || _lastFrameSizeHeight != 0)
+            if (_lastHasVideoPreview || _lastFrameSizeWidth != 0 || _lastFrameSizeHeight != 0 || _lastCompactMode != compact)
             {
                 _lastHasVideoPreview = false;
+                _lastCompactMode = compact;
                 _lastFrameSizeWidth = 0;
                 _lastFrameSizeHeight = 0;
                 PreviewImageFrame.Visibility = Visibility.Collapsed;
-                _cachedPreviewWidth = Math.Max(48, _lastTimestampWidth);
-                _cachedPreviewHeight = TimestampRowHeight + CardVerticalBorderAndPadding;
+                _cachedPreviewWidth = Math.Max(48, _measuredTimestampOnlyWidth);
+                _cachedPreviewHeight = TimestampRowHeight + extraChapterHeight + CardVerticalBorderAndPadding;
+            }
+            else
+            {
+                _cachedPreviewHeight = TimestampRowHeight + extraChapterHeight + CardVerticalBorderAndPadding;
             }
 
             return;
         }
 
-        (uint frameWidth, uint frameHeight) = TimelinePreviewHelper.ComputePreviewSize(
-            ViewModel.PreviewVideoWidth,
-            ViewModel.PreviewVideoHeight,
-            TimelinePreviewHelper.DefaultMaxWidth,
-            TimelinePreviewHelper.DefaultMaxHeight);
+        uint sourceW = ViewModel.PreviewVideoWidth;
+        uint sourceH = ViewModel.PreviewVideoHeight;
+        bool swapsDimensions = VideoTransformHelper.SwapsDimensions(_playbackSession.VideoTransform);
+        if (swapsDimensions)
+        {
+            (sourceW, sourceH) = (sourceH, sourceW);
+        }
 
-        if (!_lastHasVideoPreview || _lastFrameSizeWidth != frameWidth || _lastFrameSizeHeight != frameHeight)
+        uint maxW = compact ? CompactMaxWidth : TimelinePreviewHelper.DefaultMaxWidth;
+        uint maxH = compact ? CompactMaxHeight : TimelinePreviewHelper.DefaultMaxHeight;
+        (uint frameWidth, uint frameHeight) = TimelinePreviewHelper.ComputePreviewSize(sourceW, sourceH, maxW, maxH);
+
+        double imageWidth = swapsDimensions ? frameHeight : frameWidth;
+        double imageHeight = swapsDimensions ? frameWidth : frameHeight;
+
+        if (!_lastHasVideoPreview || _lastCompactMode != compact || _lastFrameSizeWidth != frameWidth || _lastFrameSizeHeight != frameHeight ||
+            PreviewImage.Width != imageWidth || PreviewImage.Height != imageHeight)
         {
             _lastHasVideoPreview = true;
+            _lastCompactMode = compact;
             _lastFrameSizeWidth = frameWidth;
             _lastFrameSizeHeight = frameHeight;
             PreviewImageFrame.Width = frameWidth;
             PreviewImageFrame.Height = frameHeight;
+            PreviewImage.Width = imageWidth;
+            PreviewImage.Height = imageHeight;
             PreviewImageFrame.Visibility = Visibility.Visible;
-            _cachedPreviewWidth = frameWidth + CardHorizontalBorderAndPadding;
-            _cachedPreviewHeight = frameHeight + ImageToTimestampSpacing + TimestampRowHeight + CardVerticalBorderAndPadding;
         }
+
+        _cachedPreviewWidth = frameWidth + CardHorizontalBorderAndPadding;
+        _cachedPreviewHeight = frameHeight + ImageToTimestampSpacing + extraChapterHeight + TimestampRowHeight + CardVerticalBorderAndPadding;
     }
 
     private void UpdateTargetHorizontalOffset()
@@ -346,18 +506,17 @@ public sealed partial class SeekBar : UserControl
             return;
         }
 
+        double allowance = ViewModel.IsCompactMode ? 0 : EdgeOverflowAllowance;
         _targetLeft = TimelinePreviewHelper.ComputeClampedLeft(
             _targetPointerX,
             trackWidth,
             _cachedPreviewWidth,
-            EdgeOverflowAllowance,
-            EdgeOverflowAllowance);
+            allowance,
+            allowance);
     }
 
     private void UpdatePreviewVerticalOffset()
     {
-        // Positioned inside a zero-height Canvas aligned to the top of SeekBar,
-        // so negative Y floats the preview card just above the slider without shifting layout.
         PreviewTranslateTransform.Y = -(_cachedPreviewHeight + PreviewGapAboveTrack);
     }
 
@@ -384,13 +543,15 @@ public sealed partial class SeekBar : UserControl
     private void HidePreview(bool immediate)
     {
         _isPreviewVisible = false;
+        _isPreviewFrozenAfterClick = false;
         _queuedBucket = -1;
+        StopExactFrameRefine();
+        CancelPendingFrameDecode();
         StopRenderingSubscription();
         PreviewFadeInStoryboard.Stop();
 
         if (immediate)
         {
-            CancelPendingFrameDecode();
             PreviewFadeOutStoryboard.Stop();
             PreviewContainer.Opacity = 0;
             PreviewContainer.Visibility = Visibility.Collapsed;
@@ -444,7 +605,7 @@ public sealed partial class SeekBar : UserControl
 
     private void CompositionTarget_OnRendering(object? sender, object e)
     {
-        if (!_isPreviewVisible)
+        if (!_isPreviewVisible || _isPreviewFrozenAfterClick)
         {
             StopRenderingSubscription();
             return;
@@ -455,7 +616,7 @@ public sealed partial class SeekBar : UserControl
         _lastRenderTimestampTicks = nowTicks;
 
         double deltaX = _targetLeft - _currentLeft;
-        bool stillMoving = Math.Abs(deltaX) > 0.35;
+        bool stillMoving = Math.Abs(deltaX) > 0.5;
         if (stillMoving)
         {
             double alpha = 1.0 - Math.Exp(-GlideSmoothingRate * dt);
@@ -468,7 +629,6 @@ public sealed partial class SeekBar : UserControl
             PreviewTranslateTransform.X = _currentLeft;
         }
 
-        // Stop subscribing when settled and no queued frame decode remains.
         if (!stillMoving && _queuedBucket < 0 && !_isDecodingFrame)
         {
             StopRenderingSubscription();
@@ -481,29 +641,158 @@ public sealed partial class SeekBar : UserControl
         TimeSpan targetTime = TimeSpan.FromMilliseconds(ViewModel.PreviewTime);
         (long bucketIndex, TimeSpan bucketTime) = TimelinePreviewHelper.QuantizePosition(targetTime, duration);
 
-        if (bucketIndex == _displayedBucket)
+        if (bucketIndex != _displayedBucket)
+        {
+            _displayedExactSlot = -1;
+            if (TryGetCachedBitmap(bucketIndex) is { } cachedBitmap)
+            {
+                _displayedBucket = bucketIndex;
+                _queuedBucket = -1;
+                PreviewImage.Source = cachedBitmap;
+            }
+            else
+            {
+                _queuedBucket = bucketIndex;
+                _queuedBucketTime = bucketTime;
+
+                if (!_isDecodingFrame)
+                {
+                    DrainQueuedFrameDecode();
+                }
+            }
+        }
+        else
         {
             _queuedBucket = -1;
+        }
+
+        ScheduleExactFrameRefine(targetTime);
+    }
+
+    private void ScheduleExactFrameRefine(TimeSpan targetTime)
+    {
+        long exactSlot = (long)Math.Floor(targetTime.TotalMilliseconds / ExactSlotMs);
+        if (exactSlot == _pendingExactSlot && (_displayedExactSlot == exactSlot || _exactRefineTimer.IsEnabled || _isDecodingExactFrame))
+        {
             return;
         }
 
-        // 1. Instant UI-thread bitmap cache hit (zero async, zero decode).
-        if (TryGetCachedBitmap(bucketIndex) is { } cachedBitmap)
+        CancelExactFrameRefine();
+        _pendingExactSlot = exactSlot;
+        _pendingExactTime = targetTime;
+        _exactRefineTimer.Stop();
+        _exactRefineTimer.Start();
+    }
+
+    private void StopExactFrameRefine()
+    {
+        _exactRefineTimer.Stop();
+        _pendingExactSlot = -1;
+        _displayedExactSlot = -1;
+        CancelExactFrameRefine();
+    }
+
+    private async void ExactRefineTimer_OnTick(object? sender, object e)
+    {
+        _exactRefineTimer.Stop();
+        if (!_isPreviewVisible || !ViewModel.HasVideoPreview || _pendingExactSlot < 0)
         {
-            _displayedBucket = bucketIndex;
-            _queuedBucket = -1;
-            PreviewImage.Source = cachedBitmap;
             return;
         }
 
-        // 2. Always track the latest requested bucket without killing an in-flight decode,
-        //    so sweeping quickly across the timeline displays a smooth live sequence of frames.
-        _queuedBucket = bucketIndex;
-        _queuedBucketTime = bucketTime;
-
-        if (!_isDecodingFrame)
+        if (_isDecodingFrame)
         {
-            DrainQueuedFrameDecode();
+            // Retry shortly once the fast bucket decode completes so it doesn't compete on the decode gate.
+            _exactRefineTimer.Start();
+            return;
+        }
+
+        long exactSlot = _pendingExactSlot;
+        if (exactSlot == _displayedExactSlot)
+        {
+            return;
+        }
+
+        TimeSpan exactTime = _pendingExactTime;
+        int mediaVersion = ViewModel.PreviewMediaVersion;
+        CancelExactFrameRefine();
+
+        CancellationTokenSource cts = new();
+        _exactRefineCts = cts;
+        _isDecodingExactFrame = true;
+
+        try
+        {
+            IRandomAccessStream? stream = await ViewModel.RequestPreviewFrameAsync(
+                exactTime,
+                TimelinePreviewHelper.DefaultMaxWidth,
+                TimelinePreviewHelper.DefaultMaxHeight,
+                exactFrame: true,
+                cts.Token);
+
+            if (stream is not null)
+            {
+                using (stream)
+                {
+                    if (!cts.IsCancellationRequested &&
+                        !_isPreviewFrozenAfterClick &&
+                        _isPreviewVisible &&
+                        mediaVersion == ViewModel.PreviewMediaVersion &&
+                        exactSlot == _pendingExactSlot)
+                    {
+                        stream.Seek(0);
+                        BitmapImage bitmap = new();
+                        await bitmap.SetSourceAsync(stream);
+
+                        if (!cts.IsCancellationRequested &&
+                            !_isPreviewFrozenAfterClick &&
+                            _isPreviewVisible &&
+                            mediaVersion == ViewModel.PreviewMediaVersion &&
+                            exactSlot == _pendingExactSlot)
+                        {
+                            _displayedExactSlot = exactSlot;
+                            PreviewImage.Source = bitmap;
+                        }
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Pointer moved or preview dismissed.
+        }
+        catch (Exception)
+        {
+            // Keep the bucketed preview frame without disrupting playback.
+        }
+        finally
+        {
+            if (ReferenceEquals(_exactRefineCts, cts))
+            {
+                _exactRefineCts = null;
+            }
+
+            cts.Dispose();
+            _isDecodingExactFrame = false;
+        }
+    }
+
+    private void CancelExactFrameRefine()
+    {
+        CancellationTokenSource? cts = _exactRefineCts;
+        _exactRefineCts = null;
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed in finally block.
         }
     }
 
@@ -541,19 +830,20 @@ public sealed partial class SeekBar : UserControl
                 bucketTime,
                 TimelinePreviewHelper.DefaultMaxWidth,
                 TimelinePreviewHelper.DefaultMaxHeight,
+                exactFrame: false,
                 cts.Token);
 
             if (stream is not null)
             {
                 using (stream)
                 {
-                    if (!cts.IsCancellationRequested && mediaVersion == ViewModel.PreviewMediaVersion)
+                    if (!cts.IsCancellationRequested && !_isPreviewFrozenAfterClick && mediaVersion == ViewModel.PreviewMediaVersion)
                     {
                         stream.Seek(0);
                         BitmapImage bitmap = new();
                         await bitmap.SetSourceAsync(stream);
 
-                        if (mediaVersion == ViewModel.PreviewMediaVersion)
+                        if (!_isPreviewFrozenAfterClick && mediaVersion == ViewModel.PreviewMediaVersion)
                         {
                             AddCachedBitmap(bucketIndex, bitmap);
                             if (_isPreviewVisible)
@@ -640,7 +930,11 @@ public sealed partial class SeekBar : UserControl
         _renderedMediaVersion = ViewModel.PreviewMediaVersion;
         _displayedBucket = -1;
         _queuedBucket = -1;
+        StopExactFrameRefine();
         _lastTimeText = string.Empty;
+        _lastChapterText = string.Empty;
+        _lastHasChapter = false;
+        PreviewChapterText.Visibility = Visibility.Collapsed;
         CancelPendingFrameDecode();
         ClearBitmapCache();
         PreviewImage.Source = null;

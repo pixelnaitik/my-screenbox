@@ -13,6 +13,10 @@
     Unloaded="OnUnloaded"
     mc:Ignorable="d">
 
+    <ScrollViewer
+        MaxHeight="420"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto">
     <Grid RowSpacing="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -160,12 +164,21 @@
         <!--#endregion-->
 
         <!--#region Preset Quick-Access Pills-->
-        <ctc:WrapPanel
-            x:Name="PresetsPanel"
-            Grid.Row="4"
-            Padding="12,0,12,0"
-            HorizontalSpacing="6"
-            VerticalSpacing="6" />
+        <StackPanel Grid.Row="4" Spacing="6">
+            <TextBlock
+                Margin="12,0,12,0"
+                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind strings:Resources.HighSpeedAudioWarning}"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind IsHighSpeedWarningVisible(PlaybackSession.PlaybackRate), Mode=OneWay}" />
+            <ctc:WrapPanel
+                x:Name="PresetsPanel"
+                Padding="12,0,12,0"
+                HorizontalSpacing="6"
+                VerticalSpacing="6" />
+        </StackPanel>
         <!--#endregion-->
     </Grid>
+    </ScrollViewer>
 </UserControl>

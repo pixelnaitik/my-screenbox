@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using LibVLCSharp.Shared;
 using Screenbox.Core.Events;
+using Screenbox.Core.Helpers;
+using Screenbox.Core.Models;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Media.Core;
@@ -82,9 +85,8 @@ public sealed class VlcMediaPlayer : IMediaPlayer
             _position = value;
             long ms = (long)value.TotalMilliseconds;
             VlcPlayer.Time = ms;
-            // Position changed will not fire if the player is paused
-            // TODO: Check for more problematic states
-            if (PlaybackState is MediaPlaybackState.Paused)
+            // Position changed will not fire if the player is paused or buffering.
+            if (PlaybackState is MediaPlaybackState.Paused or MediaPlaybackState.Buffering or MediaPlaybackState.Opening)
             {
                 PositionChanged?.Invoke(this, new ValueChangedEventArgs<TimeSpan>(value, oldValue));
             }
@@ -200,12 +202,22 @@ public sealed class VlcMediaPlayer : IMediaPlayer
 
     public DeviceInformation? AudioDevice
     {
-        get => null;    // TODO: Implement AudioDevice getter
+        get => _audioDevice;
         set
         {
-            string? deviceId = value?.Id;
-            deviceId ??= VlcPlayer.OutputDevice;
-            if (deviceId == null) return;
+            _audioDevice = value;
+            AudioDeviceId = value?.Id;
+        }
+    }
+
+    public string? AudioDeviceId
+    {
+        get => VlcPlayer.OutputDevice;
+        set
+        {
+            string? deviceId = string.IsNullOrEmpty(value) ? VlcPlayer.OutputDevice : value;
+            if (string.IsNullOrEmpty(deviceId)) return;
+            _explicitAudioDeviceId = string.IsNullOrEmpty(value) ? null : value;
             VlcPlayer.SetOutputDevice(deviceId);
         }
     }
@@ -277,6 +289,9 @@ public sealed class VlcMediaPlayer : IMediaPlayer
     private TimeSpan _position;
     private MediaPlaybackState _playbackState;
     private VlcPlaybackItem? _playbackItem;
+    private DeviceInformation? _audioDevice;
+    private string? _explicitAudioDeviceId;
+    private Equalizer? _equalizer;
 
     public VlcMediaPlayer(LibVLC libVlc)
     {
@@ -503,6 +518,8 @@ public sealed class VlcMediaPlayer : IMediaPlayer
 
     public void Close()
     {
+        _equalizer?.Dispose();
+        _equalizer = null;
         VlcPlayer.Dispose();
     }
 
@@ -569,6 +586,116 @@ public sealed class VlcMediaPlayer : IMediaPlayer
         return VlcPlayer.TakeSnapshot(0, destinationFolderPath, width, height);
     }
 
+    public IReadOnlyList<AudioOutputDeviceInfo> GetAudioOutputDevices()
+    {
+        List<AudioOutputDeviceInfo> devices = new();
+        try
+        {
+            var enumerated = VlcPlayer.AudioOutputDeviceEnum;
+            if (enumerated is null)
+            {
+                return devices;
+            }
+
+            foreach (var device in enumerated)
+            {
+                if (!string.IsNullOrEmpty(device.DeviceIdentifier))
+                {
+                    string name = string.IsNullOrWhiteSpace(device.Description)
+                        ? device.DeviceIdentifier
+                        : device.Description;
+                    devices.Add(new AudioOutputDeviceInfo(device.DeviceIdentifier, name));
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Device enumeration may be unavailable prior to audio module init.
+        }
+
+        return devices;
+    }
+
+    public IReadOnlyList<EqualizerPresetInfo> GetEqualizerPresets()
+    {
+        List<EqualizerPresetInfo> presets = new();
+        try
+        {
+            using Equalizer probe = new();
+            uint presetCount = probe.PresetCount;
+            for (uint i = 0; i < presetCount; i++)
+            {
+                string? rawName = probe.PresetName(i);
+                string name = string.IsNullOrWhiteSpace(rawName) ? $"Preset {i + 1}" : rawName;
+                using Equalizer presetEq = new(i);
+                float[] bands = new float[EqualizerHelper.BandCount];
+                for (uint b = 0; b < EqualizerHelper.BandCount; b++)
+                {
+                    bands[b] = presetEq.Amp(b);
+                }
+
+                presets.Add(new EqualizerPresetInfo((int)i, name, presetEq.Preamp, bands));
+            }
+        }
+        catch (Exception)
+        {
+            // Return empty list if LibVLC equalizer presets are unavailable.
+        }
+
+        return presets;
+    }
+
+    public void SetEqualizer(bool enabled, float preAmp, IReadOnlyList<float> bands)
+    {
+        if (!enabled)
+        {
+            VlcPlayer.UnsetEqualizer();
+            _equalizer?.Dispose();
+            _equalizer = null;
+            return;
+        }
+
+        Equalizer eq = new();
+        eq.SetPreamp(Math.Clamp(preAmp, EqualizerHelper.MinGain, EqualizerHelper.MaxGain));
+        int count = Math.Min(bands.Count, EqualizerHelper.BandCount);
+        for (int i = 0; i < count; i++)
+        {
+            eq.SetAmp(Math.Clamp(bands[i], EqualizerHelper.MinGain, EqualizerHelper.MaxGain), (uint)i);
+        }
+
+        VlcPlayer.SetEqualizer(eq);
+        _equalizer?.Dispose();
+        _equalizer = eq;
+    }
+
+    public void SetVideoAdjustments(VideoAdjustments adjustments)
+    {
+        VideoAdjustments clamped = adjustments.Clamped();
+        VlcPlayer.SetAdjustInt(VideoAdjustOption.Enable, clamped.IsEnabled ? 1 : 0);
+        if (!clamped.IsEnabled)
+        {
+            return;
+        }
+
+        VlcPlayer.SetAdjustFloat(VideoAdjustOption.Brightness, clamped.Brightness);
+        VlcPlayer.SetAdjustFloat(VideoAdjustOption.Contrast, clamped.Contrast);
+        VlcPlayer.SetAdjustFloat(VideoAdjustOption.Saturation, clamped.Saturation);
+        VlcPlayer.SetAdjustFloat(VideoAdjustOption.Hue, clamped.Hue);
+        VlcPlayer.SetAdjustFloat(VideoAdjustOption.Gamma, clamped.Gamma);
+    }
+
+    public PlaybackStatsSnapshot? GetPlaybackStats()
+    {
+        try
+        {
+            return VlcPlayer.GetPlaybackStats();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private void Replay()
     {
         VlcPlayer.Stop();
@@ -577,7 +704,7 @@ public sealed class VlcMediaPlayer : IMediaPlayer
 
     private void MediaDevice_DefaultAudioRenderDeviceChanged(object sender, DefaultAudioRenderDeviceChangedEventArgs args)
     {
-        if (args.Role == AudioDeviceRole.Default)
+        if (args.Role == AudioDeviceRole.Default && string.IsNullOrEmpty(_explicitAudioDeviceId))
         {
             VlcPlayer.SetOutputDevice(args.Id);
         }

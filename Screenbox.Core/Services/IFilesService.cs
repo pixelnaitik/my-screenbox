@@ -56,6 +56,11 @@ public interface IFilesService
     Task<StorageFile> SaveSnapshotAsync(IMediaPlayer mediaPlayer, string frameCaptureFolderToken);
 
     /// <summary>
+    /// Captures a snapshot of the current video frame from <paramref name="mediaPlayer"/> and copies it to the clipboard.
+    /// </summary>
+    Task CopySnapshotToClipboardAsync(IMediaPlayer mediaPlayer);
+
+    /// <summary>
     /// Attempts to retrieve a <see cref="StorageFile"/> from a file-system path.
     /// Returns <see langword="null"/> when the file is inaccessible or does not exist.
     /// </summary>

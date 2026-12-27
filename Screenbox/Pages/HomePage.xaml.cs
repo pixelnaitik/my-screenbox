@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Screenbox.Commands;
+using Screenbox.Core.Models;
 using Screenbox.Core.ViewModels;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 
@@ -34,6 +36,27 @@ public sealed partial class HomePage : Page
             ViewModel.Selection.IsSelectionModeActive = true;
             _selectionCommand.ToggleSelection(RecentFilesGridView);
             args.Handled = true;
+        }
+    }
+
+    private Visibility GetContinueWatchingVisibility(int count)
+    {
+        return count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ContinueWatchingListView_OnItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is ContinueWatchingItem item)
+        {
+            ViewModel.ResumeContinueWatchingCommand.Execute(item);
+        }
+    }
+
+    private void RemoveContinueWatchingButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ContinueWatchingItem item })
+        {
+            ViewModel.RemoveContinueWatchingCommand.Execute(item);
         }
     }
 }

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Screenbox.Core.Events;
+using Screenbox.Core.Models;
 using Screenbox.Core.Playback;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
@@ -37,6 +39,7 @@ public partial class TestMediaPlayer : IMediaPlayer
     public bool IsMuted { get; set; }
     public bool IsLoopingEnabled { get; set; }
     public DeviceInformation? AudioDevice { get; set; }
+    public string? AudioDeviceId { get; set; }
     public MediaPlaybackState PlaybackState { get; set; } = MediaPlaybackState.None;
     public double BufferingProgress { get; set; }
     public uint NaturalVideoHeight { get; set; }
@@ -59,5 +62,33 @@ public partial class TestMediaPlayer : IMediaPlayer
     public void AddSubtitle(IStorageFile file, bool select = true) { }
     public bool NextChapter() => false;
     public bool PreviousChapter() => false;
+    public bool LastEqualizerEnabled { get; private set; }
+    public float LastEqualizerPreAmp { get; private set; }
+    public IReadOnlyList<float> LastEqualizerBands { get; private set; } = [];
+    public VideoAdjustments LastVideoAdjustments { get; private set; } = VideoAdjustments.Default;
+
     public bool TryTakeSnapshot(string destinationFolderPath, uint width = 0, uint height = 0) => false;
+    public IReadOnlyList<AudioOutputDeviceInfo> GetAudioOutputDevices() => [];
+    public IReadOnlyList<EqualizerPresetInfo> GetEqualizerPresets() => [];
+
+    public void SetEqualizer(bool enabled, float preAmp, IReadOnlyList<float> bands)
+    {
+        LastEqualizerEnabled = enabled;
+        LastEqualizerPreAmp = preAmp;
+        LastEqualizerBands = bands;
+    }
+
+    public void SetVideoAdjustments(VideoAdjustments adjustments)
+    {
+        LastVideoAdjustments = adjustments;
+    }
+
+    public PlaybackStatsSnapshot? GetPlaybackStats() => null;
+
+    public void RaisePositionChanged(TimeSpan newPosition)
+    {
+        TimeSpan oldPosition = Position;
+        Position = newPosition;
+        PositionChanged?.Invoke(this, new ValueChangedEventArgs<TimeSpan>(newPosition, oldPosition));
+    }
 }

@@ -1,0 +1,366 @@
+<UserControl
+    x:Class="Screenbox.Controls.StatsForNerdsControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:strings="using:Screenbox.Strings"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <Style x:Key="StatTileStyle" TargetType="Border">
+            <Setter Property="Background" Value="#1FFFFFFF" />
+            <Setter Property="BorderBrush" Value="#18FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,6" />
+        </Style>
+
+        <Style x:Key="StatLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#A3FFFFFF" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+
+        <Style x:Key="StatValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border
+        Width="372"
+        Padding="14,12"
+        Background="#E616181D"
+        BorderBrush="#2EFFFFFF"
+        BorderThickness="1"
+        CornerRadius="12"
+        RequestedTheme="Dark"
+        Shadow="{StaticResource ElevationThemeShadow}"
+        Translation="0,0,28">
+        <StackPanel Spacing="10">
+            <!--  Header  -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Ellipse
+                    x:Name="StateDot"
+                    Grid.Column="0"
+                    Width="8"
+                    Height="8"
+                    VerticalAlignment="Center"
+                    Fill="#34D399" />
+
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Foreground="White"
+                    Text="{x:Bind strings:Resources.StatsForNerds}" />
+
+                <Border
+                    x:Name="FormatBadge"
+                    Grid.Column="2"
+                    Padding="6,1"
+                    VerticalAlignment="Center"
+                    Background="#2938BDF8"
+                    BorderBrush="#5538BDF8"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Visibility="Collapsed">
+                    <TextBlock
+                        x:Name="FormatBadgeText"
+                        FontSize="10"
+                        FontWeight="SemiBold"
+                        Foreground="#7DD3FC" />
+                </Border>
+
+                <Button
+                    x:Name="CopyButton"
+                    Grid.Column="4"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.CopyAll}"
+                    Click="CopyButton_OnClick"
+                    CornerRadius="6"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.CopyAll}">
+                    <FontIcon
+                        x:Name="CopyButtonIcon"
+                        FontSize="12"
+                        Glyph="&#xE8C8;" />
+                </Button>
+
+                <Button
+                    Grid.Column="5"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.Close}"
+                    Click="CloseButton_OnClick"
+                    CornerRadius="6"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.Close}">
+                    <FontIcon FontSize="11" Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+
+            <!--  KPI Tiles  -->
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource StatTileStyle}">
+                    <StackPanel Spacing="1">
+                        <TextBlock FontSize="10" Foreground="#8CFFFFFF" Text="FPS" />
+                        <TextBlock
+                            x:Name="FpsKpiText"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="—"
+                            Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource StatTileStyle}">
+                    <StackPanel Spacing="1">
+                        <TextBlock FontSize="10" Foreground="#8CFFFFFF" Text="SPEED" />
+                        <TextBlock
+                            x:Name="SpeedKpiText"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="#38BDF8"
+                            Text="1×"
+                            Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource StatTileStyle}">
+                    <StackPanel Spacing="1">
+                        <TextBlock FontSize="10" Foreground="#8CFFFFFF" Text="DROPPED" />
+                        <TextBlock
+                            x:Name="DroppedKpiText"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="#34D399"
+                            Text="0"
+                            Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="3" Style="{StaticResource StatTileStyle}">
+                    <StackPanel Spacing="1">
+                        <TextBlock FontSize="10" Foreground="#8CFFFFFF" Text="SYNC" />
+                        <TextBlock
+                            x:Name="SyncKpiText"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="0 ms"
+                            Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!--  Live Graphs  -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!--  Bitrate Sparkline  -->
+                <Border
+                    Grid.Column="0"
+                    Padding="8,6"
+                    Background="#14FFFFFF"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="4">
+                        <Grid>
+                            <TextBlock
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="#99FFFFFF"
+                                Text="{x:Bind strings:Resources.StatsBitrateActivity}" />
+                            <TextBlock
+                                x:Name="BitratePeakText"
+                                HorizontalAlignment="Right"
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="#7DD3FC"
+                                Text="0 kbps"
+                                Typography.NumeralAlignment="Tabular" />
+                        </Grid>
+                        <Grid Height="44">
+                            <Rectangle Height="1" VerticalAlignment="Top" Fill="#14FFFFFF" />
+                            <Rectangle Height="1" VerticalAlignment="Center" Fill="#14FFFFFF" />
+                            <Rectangle Height="1" VerticalAlignment="Bottom" Fill="#1FFFFFFF" />
+                            <Canvas x:Name="BitrateGraphCanvas" SizeChanged="GraphCanvas_OnSizeChanged">
+                                <Polygon x:Name="BitrateAreaPolygon" Fill="#3038BDF8" />
+                                <Polyline
+                                    x:Name="DemuxBitrateLine"
+                                    Stroke="#A78BFA"
+                                    StrokeLineJoin="Round"
+                                    StrokeThickness="1.4" />
+                                <Polyline
+                                    x:Name="InputBitrateLine"
+                                    Stroke="#38BDF8"
+                                    StrokeLineJoin="Round"
+                                    StrokeThickness="1.6" />
+                            </Canvas>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="#38BDF8" />
+                                <TextBlock x:Name="InputLegendText" FontSize="9" Foreground="#B3FFFFFF" Text="In 0" Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="#A78BFA" />
+                                <TextBlock x:Name="DemuxLegendText" FontSize="9" Foreground="#B3FFFFFF" Text="Demux 0" Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!--  Frame / Drop Sparkline  -->
+                <Border
+                    Grid.Column="1"
+                    Padding="8,6"
+                    Background="#14FFFFFF"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="4">
+                        <Grid>
+                            <TextBlock
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="#99FFFFFF"
+                                Text="{x:Bind strings:Resources.StatsFrameActivity}" />
+                            <TextBlock
+                                x:Name="FrameDeltaText"
+                                HorizontalAlignment="Right"
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="#6EE7B7"
+                                Text="0"
+                                Typography.NumeralAlignment="Tabular" />
+                        </Grid>
+                        <Grid Height="44">
+                            <Rectangle Height="1" VerticalAlignment="Top" Fill="#14FFFFFF" />
+                            <Rectangle Height="1" VerticalAlignment="Center" Fill="#14FFFFFF" />
+                            <Rectangle Height="1" VerticalAlignment="Bottom" Fill="#1FFFFFFF" />
+                            <Canvas x:Name="FrameGraphCanvas" SizeChanged="GraphCanvas_OnSizeChanged">
+                                <Polygon x:Name="FrameAreaPolygon" Fill="#3034D399" />
+                                <Polyline
+                                    x:Name="FrameActivityLine"
+                                    Stroke="#34D399"
+                                    StrokeLineJoin="Round"
+                                    StrokeThickness="1.6" />
+                                <Polyline
+                                    x:Name="DropActivityLine"
+                                    Stroke="#F87171"
+                                    StrokeLineJoin="Round"
+                                    StrokeThickness="1.4" />
+                            </Canvas>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="#34D399" />
+                                <TextBlock x:Name="FrameOkLegendText" FontSize="9" Foreground="#B3FFFFFF" Text="OK" Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="#F87171" />
+                                <TextBlock x:Name="FrameDropLegendText" FontSize="9" Foreground="#B3FFFFFF" Text="Drop 0" Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!--  Structured Key-Value Details  -->
+            <Border
+                Padding="10,8"
+                Background="#14FFFFFF"
+                BorderBrush="#1AFFFFFF"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid ColumnSpacing="10" RowSpacing="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Media" />
+                    <TextBlock x:Name="MediaValueText" Grid.Row="0" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Resolution" />
+                    <TextBlock x:Name="ResolutionValueText" Grid.Row="1" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Video" />
+                    <TextBlock x:Name="VideoCodecValueText" Grid.Row="2" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Audio" />
+                    <TextBlock x:Name="AudioCodecValueText" Grid.Row="3" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Frames" />
+                    <TextBlock x:Name="FramesValueText" Grid.Row="4" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Data" />
+                    <TextBlock x:Name="DataValueText" Grid.Row="5" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Audio Buffers" />
+                    <TextBlock x:Name="AudioBuffersValueText" Grid.Row="6" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Stream Health" />
+                    <TextBlock x:Name="StreamHealthValueText" Grid.Row="7" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="Effects" />
+                    <TextBlock x:Name="EffectsValueText" Grid.Row="8" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Style="{StaticResource StatLabelStyle}" Text="State" />
+                    <TextBlock x:Name="StateValueText" Grid.Row="9" Grid.Column="1" Style="{StaticResource StatValueStyle}" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

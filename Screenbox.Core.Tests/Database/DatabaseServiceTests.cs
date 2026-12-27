@@ -27,7 +27,7 @@ public sealed class DatabaseServiceTests
         using var connection = new SqliteConnection($"Data Source={dbPath}");
         connection.Open();
 
-        string[] requiredTables = ["library_folders", "media_records", "playback_progress", "recent_entries", "playlists", "playlist_items"];
+        string[] requiredTables = ["library_folders", "media_records", "playback_progress", "recent_entries", "playlists", "playlist_items", "media_bookmarks"];
         foreach (string tableName in requiredTables)
         {
             using var cmd = connection.CreateCommand();
@@ -410,7 +410,7 @@ public sealed class DatabaseServiceTests
         string dbPath = Path.Combine(fixture.DirectoryPath, "screenbox.db");
         using var connection = OpenNonPooledConnection(dbPath);
         long userVersion = ReadUserVersion(connection);
-        await Assert.That(userVersion).IsEqualTo(1L);
+        await Assert.That(userVersion).IsEqualTo(2L);
     }
 
     [Test]
@@ -485,8 +485,7 @@ public sealed class DatabaseServiceTests
             await Assert.That(playlist.Items.Count).IsEqualTo(2);
 
             using var verifyConnection = OpenNonPooledConnection(dbPath);
-            long expectedVersion = initialVersion == 0 ? 1L : 2L;
-            await Assert.That(ReadUserVersion(verifyConnection)).IsEqualTo(expectedVersion);
+            await Assert.That(ReadUserVersion(verifyConnection)).IsEqualTo(2L);
         }
     }
 
@@ -511,7 +510,7 @@ public sealed class DatabaseServiceTests
 
         using (var connection = OpenNonPooledConnection(dbPath))
         {
-            await Assert.That(ReadUserVersion(connection)).IsEqualTo(1L);
+            await Assert.That(ReadUserVersion(connection)).IsEqualTo(2L);
         }
 
         await dbService.SavePlaylistAsync(CreateSamplePlaylist("pl_after_corrupt", "Recovered DB"));
@@ -845,6 +844,36 @@ public sealed class DatabaseServiceTests
         }
 
         await File.WriteAllBytesAsync(dbPath, dbBytes);
+    }
+
+    [Test]
+    public async Task Bookmarks_DurableCrud_PersistsAndDeletesWithoutAffectingPlaylists()
+    {
+        using var fixture = new TestDirectoryFixture();
+        var dbService = new DatabaseService(NullLogger<DatabaseService>.Instance)
+        {
+            DbFolderPath = fixture.DirectoryPath,
+        };
+        await dbService.InitializeAsync();
+        await dbService.SavePlaylistAsync(CreateSamplePlaylist("pl_keep", "Keep Playlist"));
+
+        const string location = @"C:\Videos\feature.mp4";
+        MediaBookmark b2 = await dbService.AddBookmarkAsync(location, TimeSpan.FromMinutes(15), "15:00");
+        MediaBookmark b1 = await dbService.AddBookmarkAsync(location, TimeSpan.FromMinutes(2), "02:00");
+
+        List<MediaBookmark> loaded = await dbService.GetBookmarksAsync(location);
+        await Assert.That(loaded.Count).IsEqualTo(2);
+        await Assert.That(loaded[0].Id).IsEqualTo(b1.Id);
+        await Assert.That(loaded[1].Id).IsEqualTo(b2.Id);
+
+        await dbService.DeleteBookmarkAsync(b1.Id);
+        loaded = await dbService.GetBookmarksAsync(location);
+        await Assert.That(loaded.Count).IsEqualTo(1);
+        await Assert.That(loaded[0].Id).IsEqualTo(b2.Id);
+
+        PlaylistRecordDto? kept = await dbService.LoadPlaylistAsync("pl_keep");
+        await Assert.That(kept).IsNotNull();
+        await Assert.That(kept!.DisplayName).IsEqualTo("Keep Playlist");
     }
 
     private static PlaylistRecordDto CreateSamplePlaylist(string id, string displayName)

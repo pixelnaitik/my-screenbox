@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using LibVLCSharp.Shared;
@@ -92,17 +94,35 @@ internal static class VlcMediaExtensions
         uint videoBitrate = 0;
         uint audioBitrate = 0;
         bool hasVideoTrack = false;
+        List<VideoTrackDetails> videoTracks = [];
+        List<AudioTrackDetails> audioTracks = [];
+        List<SubtitleTrackDetails> subtitleTracks = [];
 
         foreach (var track in media.Tracks)
         {
+            string codecName = string.Empty;
+            try
+            {
+                codecName = media.CodecDescription(track.TrackType, track.Codec) ?? string.Empty;
+            }
+            catch (Exception)
+            {
+                // Codec description lookup may be unavailable for custom/unknown streams.
+            }
+
+            string fourCc = MediaTechnicalDetails.FormatFourCc(track.OriginalFourcc != 0 ? track.OriginalFourcc : track.Codec);
+            string language = track.Language ?? string.Empty;
+            string trackDescription = track.Description ?? string.Empty;
+
             switch (track.TrackType)
             {
                 case TrackType.Video:
                     hasVideoTrack = true;
-                    if (videoWidth == 0 && track.Data.Video.Width > 0)
+                    VideoTrack vt = track.Data.Video;
+                    if (videoWidth == 0 && vt.Width > 0)
                     {
-                        videoWidth = track.Data.Video.Width;
-                        videoHeight = track.Data.Video.Height;
+                        videoWidth = vt.Width;
+                        videoHeight = vt.Height;
                     }
 
                     if (videoBitrate == 0 && track.Bitrate > 0)
@@ -110,14 +130,54 @@ internal static class VlcMediaExtensions
                         videoBitrate = track.Bitrate;
                     }
 
+                    videoTracks.Add(new VideoTrackDetails(
+                        track.Id,
+                        codecName,
+                        fourCc,
+                        track.Profile,
+                        track.Level,
+                        vt.Width,
+                        vt.Height,
+                        vt.SarNum,
+                        vt.SarDen,
+                        vt.FrameRateNum,
+                        vt.FrameRateDen,
+                        track.Bitrate,
+                        FormatOrientation(vt.Orientation),
+                        FormatProjection(vt.Projection),
+                        language,
+                        trackDescription));
                     break;
 
                 case TrackType.Audio:
+                    AudioTrack at = track.Data.Audio;
                     if (audioBitrate == 0 && track.Bitrate > 0)
                     {
                         audioBitrate = track.Bitrate;
                     }
 
+                    audioTracks.Add(new AudioTrackDetails(
+                        track.Id,
+                        codecName,
+                        fourCc,
+                        track.Profile,
+                        track.Level,
+                        at.Channels,
+                        at.Rate,
+                        track.Bitrate,
+                        language,
+                        trackDescription));
+                    break;
+
+                case TrackType.Text:
+                    SubtitleTrack st = track.Data.Subtitle;
+                    subtitleTracks.Add(new SubtitleTrackDetails(
+                        track.Id,
+                        codecName,
+                        fourCc,
+                        st.Encoding ?? string.Empty,
+                        language,
+                        trackDescription));
                     break;
             }
         }
@@ -139,15 +199,28 @@ internal static class VlcMediaExtensions
         string album = media.Meta(MetadataType.Album) ?? string.Empty;
         string albumArtist = media.Meta(MetadataType.AlbumArtist) ?? string.Empty;
         string genre = media.Meta(MetadataType.Genre) ?? string.Empty;
+        string rawDate = media.Meta(MetadataType.Date) ?? string.Empty;
         uint trackNumber = ParseTrackNumber(media.Meta(MetadataType.TrackNumber));
-        uint year = ParseYear(media.Meta(MetadataType.Date));
+        uint trackTotal = ParseTrackNumber(media.Meta(MetadataType.TrackTotal));
+        uint discNumber = ParseTrackNumber(media.Meta(MetadataType.DiscNumber));
+        uint discTotal = ParseTrackNumber(media.Meta(MetadataType.DiscTotal));
+        uint year = ParseYear(rawDate);
         string description = media.Meta(MetadataType.Description) ?? string.Empty;
         string showName = media.Meta(MetadataType.ShowName) ?? string.Empty;
         string season = media.Meta(MetadataType.Season) ?? string.Empty;
         string episode = media.Meta(MetadataType.Episode) ?? string.Empty;
+        string rating = media.Meta(MetadataType.Rating) ?? string.Empty;
+        string copyright = media.Meta(MetadataType.Copyright) ?? string.Empty;
+        string languageMeta = media.Meta(MetadataType.Language) ?? string.Empty;
+        string publisher = media.Meta(MetadataType.Publisher) ?? string.Empty;
+        string encodedBy = media.Meta(MetadataType.EncodedBy) ?? string.Empty;
+        string setting = media.Meta(MetadataType.Setting) ?? string.Empty;
+        string director = media.Meta(MetadataType.Director) ?? string.Empty;
+        string actors = media.Meta(MetadataType.Actors) ?? string.Empty;
+        string? artworkUrl = media.Meta(MetadataType.ArtworkURL);
 
         Uri? artworkUri = null;
-        if (media.Meta(MetadataType.ArtworkURL) is { } artworkUrl &&
+        if (artworkUrl is not null &&
             Uri.TryCreate(artworkUrl, UriKind.Absolute, out Uri? parsedArtworkUri) &&
             !parsedArtworkUri.IsFile)
         {
@@ -181,11 +254,168 @@ internal static class VlcMediaExtensions
             Episode = episode
         };
 
+        MediaTechnicalDetails technicalDetails = new()
+        {
+            ContainerFormat = InferContainerFormat(media.Mrl),
+            Description = description,
+            Date = rawDate,
+            Rating = rating,
+            Copyright = copyright,
+            Language = languageMeta,
+            Publisher = publisher,
+            EncodedBy = encodedBy,
+            Setting = setting,
+            Director = director,
+            Actors = actors,
+            TrackTotal = trackTotal,
+            DiscNumber = discNumber,
+            DiscTotal = discTotal,
+            HasEmbeddedArtwork = !string.IsNullOrEmpty(artworkUrl),
+            VideoTracks = videoTracks,
+            AudioTracks = audioTracks,
+            SubtitleTracks = subtitleTracks,
+        };
+
         return new MediaInfo(mediaType, musicInfo, videoInfo)
         {
-            ArtworkUri = artworkUri
+            ArtworkUri = artworkUri,
+            TechnicalDetails = technicalDetails,
         };
     }
+
+    public static PlaybackStatsSnapshot? GetPlaybackStats(this MediaPlayer player)
+    {
+        Media? media = player.Media;
+        if (media is null)
+        {
+            return null;
+        }
+
+        MediaStats stats = media.Statistics;
+        int activeVideoId = player.VideoTrack;
+        int activeAudioId = player.AudioTrack;
+
+        string videoCodec = string.Empty;
+        string videoFourCc = string.Empty;
+        uint videoWidth = 0;
+        uint videoHeight = 0;
+        double videoFps = 0;
+        string audioCodec = string.Empty;
+        string audioFourCc = string.Empty;
+        uint audioChannels = 0;
+        uint audioSampleRate = 0;
+        uint audioBitrate = 0;
+
+        foreach (var track in media.Tracks)
+        {
+            if (track.TrackType == TrackType.Video && (track.Id == activeVideoId || (activeVideoId < 0 && videoWidth == 0)))
+            {
+                try
+                {
+                    videoCodec = media.CodecDescription(track.TrackType, track.Codec) ?? string.Empty;
+                }
+                catch (Exception)
+                {
+                    // Ignore codec description errors.
+                }
+
+                videoFourCc = MediaTechnicalDetails.FormatFourCc(track.OriginalFourcc != 0 ? track.OriginalFourcc : track.Codec);
+                videoWidth = track.Data.Video.Width;
+                videoHeight = track.Data.Video.Height;
+                if (track.Data.Video.FrameRateNum > 0 && track.Data.Video.FrameRateDen > 0)
+                {
+                    videoFps = track.Data.Video.FrameRateNum / (double)track.Data.Video.FrameRateDen;
+                }
+            }
+            else if (track.TrackType == TrackType.Audio && (track.Id == activeAudioId || (activeAudioId < 0 && audioSampleRate == 0)))
+            {
+                try
+                {
+                    audioCodec = media.CodecDescription(track.TrackType, track.Codec) ?? string.Empty;
+                }
+                catch (Exception)
+                {
+                    // Ignore codec description errors.
+                }
+
+                audioFourCc = MediaTechnicalDetails.FormatFourCc(track.OriginalFourcc != 0 ? track.OriginalFourcc : track.Codec);
+                audioChannels = track.Data.Audio.Channels;
+                audioSampleRate = track.Data.Audio.Rate;
+                audioBitrate = track.Bitrate;
+            }
+        }
+
+        return new PlaybackStatsSnapshot(
+            stats.ReadBytes,
+            stats.InputBitrate,
+            stats.DemuxReadBytes,
+            stats.DemuxBitrate,
+            stats.DemuxCorrupted,
+            stats.DemuxDiscontinuity,
+            stats.DecodedVideo,
+            stats.DisplayedPictures,
+            stats.LostPictures,
+            stats.DecodedAudio,
+            stats.PlayedAudioBuffers,
+            stats.LostAudioBuffers,
+            stats.SentPackets,
+            stats.SentBytes,
+            stats.SendBitrate,
+            videoCodec,
+            videoFourCc,
+            videoWidth,
+            videoHeight,
+            videoFps,
+            audioCodec,
+            audioFourCc,
+            audioChannels,
+            audioSampleRate,
+            audioBitrate,
+            InferContainerFormat(media.Mrl));
+    }
+
+    private static string InferContainerFormat(string? mrl)
+    {
+        if (string.IsNullOrEmpty(mrl))
+        {
+            return string.Empty;
+        }
+
+        string candidate = mrl;
+        if (Uri.TryCreate(mrl, UriKind.Absolute, out Uri? uri))
+        {
+            if (uri.Scheme.Equals("winrt", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+
+            candidate = uri.AbsolutePath;
+        }
+
+        string ext = Path.GetExtension(candidate);
+        return string.IsNullOrEmpty(ext) ? string.Empty : ext.TrimStart('.').ToUpperInvariant();
+    }
+
+    private static string FormatOrientation(VideoOrientation orientation) => orientation switch
+    {
+        VideoOrientation.TopLeft => string.Empty,
+        VideoOrientation.TopRight => "Top-Right (Mirrored)",
+        VideoOrientation.BottomLeft => "Bottom-Left (Flipped)",
+        VideoOrientation.BottomRight => "Bottom-Right (180°)",
+        VideoOrientation.LeftTop => "Left-Top (Transposed)",
+        VideoOrientation.LeftBottom => "Left-Bottom (270°)",
+        VideoOrientation.RightTop => "Right-Top (90°)",
+        VideoOrientation.RightBottom => "Right-Bottom (Anti-transposed)",
+        _ => orientation.ToString(),
+    };
+
+    private static string FormatProjection(VideoProjection projection) => projection switch
+    {
+        VideoProjection.Rectangular => string.Empty,
+        VideoProjection.Equirectangular => "360° Equirectangular",
+        VideoProjection.CubemapLayoutStandard => "360° Cubemap",
+        _ => projection.ToString(),
+    };
 
     private static string NormalizeTitle(string? rawTitle, string? mrl)
     {

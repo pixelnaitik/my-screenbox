@@ -4,6 +4,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.Messaging;
 using LibVLCSharp.Shared;
 using Microsoft.Extensions.Logging;
+using Screenbox.Core.Contexts;
 using Screenbox.Core.MediaSources;
 using Screenbox.Core.Playback;
 using Windows.ApplicationModel.DataTransfer;
@@ -16,6 +17,7 @@ public sealed partial class PlayerService : IPlayerService
 {
     private readonly VlcDialogHandler _vlcDialogHandler;
     private readonly IMediaSourceFactory _mediaSourceFactory;
+    private readonly PlaybackSettingsContext _playbackSettings;
     private readonly ILogger<PlayerService> _logger;
     private readonly ILogger _vlcLogger;
     private readonly bool _useFal;
@@ -23,11 +25,13 @@ public sealed partial class PlayerService : IPlayerService
 
     public PlayerService(
         IMediaSourceFactory mediaSourceFactory,
+        PlaybackSettingsContext playbackSettings,
         ILogger<PlayerService> logger,
         ILogger<LibVLC> vlcLogger)
     {
         _vlcDialogHandler = new VlcDialogHandler(WeakReferenceMessenger.Default, logger);
         _mediaSourceFactory = mediaSourceFactory;
+        _playbackSettings = playbackSettings;
         _logger = logger;
         _vlcLogger = vlcLogger;
 
@@ -66,8 +70,23 @@ public sealed partial class PlayerService : IPlayerService
     {
         if (player is not VlcMediaPlayer vlcMediaPlayer)
             throw new NotSupportedException("Only VlcMediaPlayer is supported");
-        Media media = CreateMedia(vlcMediaPlayer, source, options);
+        string[] effectiveOptions = AppendSubtitleScaleOption(options);
+        Media media = CreateMedia(vlcMediaPlayer, source, effectiveOptions);
         return new VlcPlaybackItem(source, media, DisposeMedia, _mediaSourceFactory);
+    }
+
+    private string[] AppendSubtitleScaleOption(string[] options)
+    {
+        int scalePercent = (int)Math.Round(_playbackSettings.SubtitleScale * 100.0);
+        if (scalePercent == 100 || options.Any(static o => o.StartsWith(":sub-text-scale=", StringComparison.OrdinalIgnoreCase)))
+        {
+            return options;
+        }
+
+        string[] expanded = new string[options.Length + 1];
+        Array.Copy(options, expanded, options.Length);
+        expanded[^1] = $":sub-text-scale={scalePercent}";
+        return expanded;
     }
 
     public void DisposePlayer(IMediaPlayer player)

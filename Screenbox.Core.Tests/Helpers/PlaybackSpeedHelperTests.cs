@@ -73,4 +73,17 @@ public class PlaybackSpeedHelperTests
         await Assert.That(PlaybackSpeedHelper.TryParseUserSpeed("4.01", out _, CultureInfo.InvariantCulture)).IsFalse();
         await Assert.That(PlaybackSpeedHelper.TryParseUserSpeed("fast", out _, CultureInfo.InvariantCulture)).IsFalse();
     }
+
+    [Test]
+    public async Task GetAdjacentPreset_StepsAndClampsAcrossSortedPresets()
+    {
+        double[] presets = [3.0, 1.0, 1.5, 0.5, 2.25];
+
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(1.0, presets, increase: true)).IsEqualTo(1.5);
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(1.0, presets, increase: false)).IsEqualTo(0.5);
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(1.3, presets, increase: true)).IsEqualTo(1.5);
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(1.3, presets, increase: false)).IsEqualTo(1.0);
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(3.0, presets, increase: true)).IsEqualTo(3.0);
+        await Assert.That(PlaybackSpeedHelper.GetAdjacentPreset(0.5, presets, increase: false)).IsEqualTo(0.5);
+    }
 }

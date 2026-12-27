@@ -161,4 +161,99 @@ public class PlaybackSpeedViewModelTests
             WeakReferenceMessenger.Default.UnregisterAll(session);
         }
     }
+
+    [Test]
+    public async Task SortSpeedPresetsAscending_ReordersAndPersists()
+    {
+        var storage = new MemorySettingsStorage();
+        using var provider = CreateProvider(storage);
+        var settingsVm = provider.GetRequiredService<SettingsPageViewModel>();
+
+        settingsVm.PlaybackSettings.SetPlaybackSpeedPresets(new[] { 3.0, 1.0, 0.5, 2.25 });
+        settingsVm.PlaybackSpeedPresets.Clear();
+        foreach (double v in settingsVm.PlaybackSettings.GetPlaybackSpeedPresets())
+        {
+            settingsVm.PlaybackSpeedPresets.Add(new Screenbox.Core.Models.PlaybackSpeedPresetItem(v));
+        }
+
+        settingsVm.SortSpeedPresetsAscendingCommand.Execute(null);
+        double[] expected = [0.5, 1.0, 2.25, 3.0];
+        await Assert.That(settingsVm.PlaybackSpeedPresets.Select(static p => p.Value).SequenceEqual(expected)).IsTrue();
+        await Assert.That(new PlaybackSettingsContext(storage).GetPlaybackSpeedPresets().SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
+    public async Task RememberPlaybackSpeed_RestoresLastRateOnNewSession()
+    {
+        var storage = new MemorySettingsStorage();
+        var settings = new PlaybackSettingsContext(storage)
+        {
+            RememberPlaybackSpeed = true,
+            LastPlaybackRate = 1.75,
+        };
+
+        using var provider = CreateProvider(storage);
+        var session = provider.GetRequiredService<PlaybackSessionViewModel>();
+        try
+        {
+            await Assert.That(session.PlaybackRate).IsEqualTo(1.75);
+            session.SetPlaybackRateCommand.Execute(2.25);
+            await Assert.That(new PlaybackSettingsContext(storage).LastPlaybackRate).IsEqualTo(2.25);
+        }
+        finally
+        {
+            WeakReferenceMessenger.Default.UnregisterAll(session);
+        }
+    }
+
+    [Test]
+    public async Task PlaybackSession_EqualizerVideoAdjustmentsAndAbLoop_SynchronizeWithPlayer()
+    {
+        var storage = new MemorySettingsStorage();
+        using var provider = CreateProvider(storage);
+        var playerContext = provider.GetRequiredService<PlayerContext>();
+        var session = provider.GetRequiredService<PlaybackSessionViewModel>();
+        var testPlayer = new TestMediaPlayer();
+        playerContext.MediaPlayer = testPlayer;
+
+        try
+        {
+            // Equalizer
+            session.EqualizerEnabled = true;
+            session.SetEqualizerBand(0, 6.0);
+            await Assert.That(testPlayer.LastEqualizerEnabled).IsTrue();
+            await Assert.That(testPlayer.LastEqualizerBands[0]).IsEqualTo(6.0f);
+            session.ResetEqualizerCommand.Execute(null);
+            await Assert.That(testPlayer.LastEqualizerBands[0]).IsEqualTo(0.0f);
+
+            // Video adjustments
+            session.VideoBrightness = 1.4;
+            await Assert.That(testPlayer.LastVideoAdjustments.IsEnabled).IsTrue();
+            await Assert.That(testPlayer.LastVideoAdjustments.Brightness).IsEqualTo(1.4f);
+            session.ResetVideoAdjustmentsCommand.Execute(null);
+            await Assert.That(testPlayer.LastVideoAdjustments.IsEnabled).IsFalse();
+            await Assert.That(session.VideoBrightness).IsEqualTo(1.0);
+
+            // Audio output device
+            session.SelectedAudioDeviceId = "device-1";
+            await Assert.That(testPlayer.AudioDeviceId).IsEqualTo("device-1");
+
+            // A-B loop wrap-around
+            testPlayer.Position = TimeSpan.FromSeconds(10);
+            session.SetLoopPointACommand.Execute(null);
+            testPlayer.Position = TimeSpan.FromSeconds(20);
+            session.SetLoopPointBCommand.Execute(null);
+            await Assert.That(session.IsAbLoopActive).IsTrue();
+
+            testPlayer.RaisePositionChanged(TimeSpan.FromSeconds(21));
+            await Assert.That(testPlayer.Position).IsEqualTo(TimeSpan.FromSeconds(10));
+
+            session.ClearAbLoopCommand.Execute(null);
+            await Assert.That(session.IsAbLoopActive).IsFalse();
+        }
+        finally
+        {
+            WeakReferenceMessenger.Default.UnregisterAll(session);
+        }
+    }
 }

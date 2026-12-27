@@ -25,6 +25,8 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 {
     public ObservableCollection<IRecentItem> Recent { get; } = [];
 
+    public ObservableCollection<ContinueWatchingItem> ContinueWatching { get; } = [];
+
     public SelectionViewModel Selection { get; }
 
     [ObservableProperty]
@@ -54,6 +56,8 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
 
     private readonly RecentContext _recentContext;
     private readonly IRecentMediaCoordinator _recentMediaCoordinator;
+    private readonly IPlaybackProgressTracker _playbackProgressTracker;
+    private readonly LibraryContext _libraryContext;
     private readonly MediaViewModelFactory _mediaFactory;
     private readonly IFilesService _filesService;
     private readonly GeneralSettingsContext _generalSettings;
@@ -63,6 +67,8 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
     public HomePageViewModel(
         RecentContext recentContext,
         IRecentMediaCoordinator recentMediaCoordinator,
+        IPlaybackProgressTracker playbackProgressTracker,
+        LibraryContext libraryContext,
         SelectionViewModel selection,
         MediaViewModelFactory mediaFactory,
         IFilesService filesService,
@@ -74,6 +80,8 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
         Selection = selection;
         _recentContext = recentContext;
         _recentMediaCoordinator = recentMediaCoordinator;
+        _playbackProgressTracker = playbackProgressTracker;
+        _libraryContext = libraryContext;
         _mediaFactory = mediaFactory;
         _filesService = filesService;
         _generalSettings = generalSettings;
@@ -110,6 +118,79 @@ public sealed partial class HomePageViewModel : ObservableRecipient,
         {
             Recent.Clear();
         }
+
+        await RefreshContinueWatchingAsync();
+    }
+
+    public async Task RefreshContinueWatchingAsync()
+    {
+        if (!_playbackProgressTracker.IsLoaded)
+        {
+            await _playbackProgressTracker.LoadFromDiskAsync();
+        }
+
+        IReadOnlyList<MediaPlaybackProgress> entries = _playbackProgressTracker.GetAllProgress();
+        Dictionary<string, MediaViewModel> knownVideos = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (MediaViewModel video in _libraryContext.Videos.Videos)
+        {
+            knownVideos.TryAdd(video.Location, video);
+        }
+
+        foreach (IRecentItem recentItem in _recentContext.Recent)
+        {
+            if (recentItem is RecentMediaItemViewModel { Media.MediaType: Enums.MediaPlaybackType.Video } recentMedia)
+            {
+                knownVideos.TryAdd(recentMedia.Media.Location, recentMedia.Media);
+            }
+        }
+
+        List<ContinueWatchingItem> items = new();
+        foreach (MediaPlaybackProgress entry in entries)
+        {
+            if (items.Count >= 12)
+            {
+                break;
+            }
+
+            if (knownVideos.TryGetValue(entry.Location, out MediaViewModel? media))
+            {
+                items.Add(new ContinueWatchingItem(media, entry.Position));
+            }
+        }
+
+        _dispatcherQueue.TryExecuteOrEnqueue(() =>
+        {
+            ContinueWatching.Clear();
+            foreach (ContinueWatchingItem item in items)
+            {
+                ContinueWatching.Add(item);
+            }
+        });
+    }
+
+    [RelayCommand]
+    private void ResumeContinueWatching(ContinueWatchingItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        Messenger.Send(new PlayMediaMessage(item.Media, false));
+    }
+
+    [RelayCommand]
+    private async Task RemoveContinueWatchingAsync(ContinueWatchingItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        _playbackProgressTracker.RemovePosition(item.Media.Location);
+        await _playbackProgressTracker.SaveToDiskAsync();
+        _dispatcherQueue.TryExecuteOrEnqueue(() => ContinueWatching.Remove(item));
     }
 
     private void Selection_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)

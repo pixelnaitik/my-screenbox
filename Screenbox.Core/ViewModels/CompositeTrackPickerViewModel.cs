@@ -72,6 +72,21 @@ public sealed partial class CompositeTrackPickerViewModel : ObservableRecipient,
     private bool _flyoutOpened;
     private CancellationTokenSource? _cts;
 
+    public double SubtitleScale
+    {
+        get => _playbackSettings.SubtitleScale;
+        set
+        {
+            if (Math.Abs(_playbackSettings.SubtitleScale - value) < 0.001)
+            {
+                return;
+            }
+
+            _playbackSettings.SubtitleScale = value;
+            OnPropertyChanged();
+        }
+    }
+
     public CompositeTrackPickerViewModel(
         PlayerContext playerContext,
         IFilesService filesService,

@@ -61,6 +61,25 @@
                 </StackPanel>
             </Flyout>
 
+            <Flyout x:Key="EqualizerFlyout" ShouldConstrainToRootBounds="True">
+                <Flyout.FlyoutPresenterStyle>
+                    <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="MaxWidth" Value="480" />
+                    </Style>
+                </Flyout.FlyoutPresenterStyle>
+                <controls:EqualizerControl Width="420" />
+            </Flyout>
+
+            <Flyout x:Key="VideoAdjustmentsFlyout" ShouldConstrainToRootBounds="True">
+                <Flyout.FlyoutPresenterStyle>
+                    <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </Flyout.FlyoutPresenterStyle>
+                <controls:VideoAdjustmentsControl Width="300" />
+            </Flyout>
+
             <MenuFlyout x:Key="NormalPlayerContextMenu" Opening="NormalPlayerContextMenu_OnOpening">
                 <interactivity:Interaction.Behaviors>
                     <behaviors:AddToPlaylistFlyoutBehavior DataContext="{x:Bind ViewModel.PlayQueue.CurrentItem, Mode=OneWay}" TargetSubItem="{x:Bind AddToPlaylistSubMenu}" />
@@ -77,40 +96,7 @@
                         <KeyboardAccelerator Key="O" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutSubItem
-                    x:Name="AddToPlaylistSubMenu"
-                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
-                    Text="{x:Bind strings:Resources.AddToPlaylist}">
-                    <MenuFlyoutSubItem.Icon>
-                        <FontIcon FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}" Glyph="{StaticResource PlaylistAddGlyph}" />
-                    </MenuFlyoutSubItem.Icon>
-                </MenuFlyoutSubItem>
-                <MenuFlyoutItem
-                    Command="{StaticResource OpenWithCommand}"
-                    CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
-                    Icon="{ui:FontIcon Glyph=&#xE7AC;,
-                                       MirroredWhenRightToLeft=True}"
-                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
-                    Text="{x:Bind strings:Resources.OpenWith}" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem
-                    Command="{StaticResource OpenInFileExplorerCommand}"
-                    CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
-                    Icon="{ui:FontIcon Glyph=&#xEC50;}"
-                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
-                    Text="{x:Bind strings:Resources.OpenInFileExplorer}"
-                    Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}" />
-                <MenuFlyoutItem
-                    AccessKey="{x:Bind strings:KeyboardResources.MenuItemPropertiesKey}"
-                    Command="{StaticResource ShowPropertiesCommand}"
-                    CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
-                    Icon="{ui:FontIcon Glyph=&#xE946;}"
-                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
-                    Text="{x:Bind strings:Resources.Properties}">
-                    <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="I" Modifiers="Control" />
-                    </MenuFlyoutItem.KeyboardAccelerators>
-                </MenuFlyoutItem>
                 <MenuFlyoutSubItem
                     x:Name="PlaybackSpeedSubMenu"
                     AccessKey="{x:Bind strings:KeyboardResources.MenuItemSpeedKey}"
@@ -121,28 +107,10 @@
                     </MenuFlyoutSubItem.Icon>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem
-                    AccessKey="{x:Bind strings:KeyboardResources.MenuItemSaveSnapshotKey}"
-                    Command="{x:Bind ViewModel.SaveSnapshotCommand}"
-                    Icon="{ui:FontIcon FontFamily={StaticResource ScreenboxSymbolThemeFontFamily},
-                                       Glyph={StaticResource ImageExportGlyph}}"
-                    Text="{x:Bind strings:Resources.SaveCurrentFrame}"
-                    Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}">
-                    <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="S" Modifiers="Shift" />
-                    </MenuFlyoutItem.KeyboardAccelerators>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem
-                    AccessKey="{x:Bind strings:KeyboardResources.MenuItemCastKey}"
-                    Click="CastMenuFlyoutItem_OnClick"
-                    Icon="{ui:FontIcon Glyph=&#xEC15;,
-                                       MirroredWhenRightToLeft=True}"
-                    IsEnabled="{x:Bind IsCastButtonEnabled(ViewModel.HasActiveItem), Mode=OneWay}"
-                    KeyTipPlacementMode="Left"
-                    Text="{x:Bind strings:Resources.Cast}">
-                    <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="K" Modifiers="Control" />
-                    </MenuFlyoutItem.KeyboardAccelerators>
-                </MenuFlyoutItem>
+                    x:Name="EqualizerMenuItem"
+                    Click="EqualizerMenuItem_OnClick"
+                    Icon="{ui:FontIcon Glyph=&#xE9E9;}"
+                    Text="{x:Bind strings:Resources.Equalizer}" />
                 <!--  Video settings  -->
                 <MenuFlyoutSubItem
                     AccessKey="{x:Bind strings:KeyboardResources.MenuItemVideoTransformKey}"
@@ -183,6 +151,11 @@
                         </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem
+                        x:Name="VideoAdjustmentsMenuItem"
+                        Click="VideoAdjustmentsMenuItem_OnClick"
+                        Icon="{ui:FontIcon Glyph=&#xE790;}"
+                        Text="{x:Bind strings:Resources.VideoAdjustments}" />
                     <MenuFlyoutSubItem
                         x:Name="AspectRatioSubMenu"
                         AccessKey="{x:Bind strings:KeyboardResources.MenuItemAspectRatioKey}"
@@ -252,18 +225,122 @@
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                 </MenuFlyoutSubItem>
-                <!--  Advanced  -->
-                <MenuFlyoutItem
-                    AccessKey="{x:Bind strings:KeyboardResources.MenuItemAdvancedKey}"
-                    CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem, Mode=OneWay}"
-                    Icon="{ui:SymbolIcon Symbol=Setting}"
+                <MenuFlyoutSubItem
+                    x:Name="BookmarksSubMenu"
+                    Icon="{ui:FontIcon Glyph=&#xE8A4;}"
                     IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
-                    Text="{x:Bind strings:Resources.SetPlaybackOptions}"
-                    Visibility="{x:Bind ViewModel.IsAdvancedModeActive, Mode=OneWay}">
-                    <MenuFlyoutItem.Command>
-                        <commands:SetPlaybackOptionsCommand PlayCommand="{x:Bind ViewModel.ResetMediaPlaybackCommand}" />
-                    </MenuFlyoutItem.Command>
+                    Text="{x:Bind strings:Resources.Bookmarks}" />
+                <MenuFlyoutSubItem
+                    x:Name="AbLoopSubMenu"
+                    Icon="{ui:FontIcon Glyph=&#xE8EE;}"
+                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                    Text="{x:Bind strings:Resources.AbLoop}">
+                    <MenuFlyoutItem
+                        Command="{x:Bind PlaybackSession.SetLoopPointACommand}"
+                        Text="{x:Bind strings:Resources.SetLoopPointA}" />
+                    <MenuFlyoutItem
+                        Command="{x:Bind PlaybackSession.SetLoopPointBCommand}"
+                        Text="{x:Bind strings:Resources.SetLoopPointB}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem
+                        Command="{x:Bind PlaybackSession.ClearAbLoopCommand}"
+                        IsEnabled="{x:Bind IsAbLoopClearEnabled(PlaybackSession.LoopPointA, PlaybackSession.LoopPointB), Mode=OneWay}"
+                        Text="{x:Bind strings:Resources.ClearAbLoop}" />
+                </MenuFlyoutSubItem>
+                <MenuFlyoutItem
+                    AccessKey="{x:Bind strings:KeyboardResources.MenuItemPropertiesKey}"
+                    Command="{StaticResource ShowPropertiesCommand}"
+                    CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
+                    Icon="{ui:FontIcon Glyph=&#xE946;}"
+                    IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                    Text="{x:Bind strings:Resources.Properties}">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="I" Modifiers="Control" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
+                <MenuFlyoutSeparator />
+                <!--  Less frequently used options grouped under More  -->
+                <MenuFlyoutSubItem
+                    x:Name="MoreOptionsSubMenu"
+                    Icon="{ui:FontIcon Glyph=&#xE712;}"
+                    Text="{x:Bind strings:Resources.More}">
+                    <MenuFlyoutSubItem
+                        x:Name="AddToPlaylistSubMenu"
+                        IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                        Text="{x:Bind strings:Resources.AddToPlaylist}">
+                        <MenuFlyoutSubItem.Icon>
+                            <FontIcon FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}" Glyph="{StaticResource PlaylistAddGlyph}" />
+                        </MenuFlyoutSubItem.Icon>
+                    </MenuFlyoutSubItem>
+                    <MenuFlyoutItem
+                        Command="{StaticResource OpenWithCommand}"
+                        CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
+                        Icon="{ui:FontIcon Glyph=&#xE7AC;,
+                                           MirroredWhenRightToLeft=True}"
+                        IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                        Text="{x:Bind strings:Resources.OpenWith}" />
+                    <MenuFlyoutItem
+                        Command="{StaticResource OpenInFileExplorerCommand}"
+                        CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem.Media, Mode=OneWay, FallbackValue={x:Null}}"
+                        Icon="{ui:FontIcon Glyph=&#xEC50;}"
+                        IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                        Text="{x:Bind strings:Resources.OpenInFileExplorer}"
+                        Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem
+                        AccessKey="{x:Bind strings:KeyboardResources.MenuItemSaveSnapshotKey}"
+                        Command="{x:Bind ViewModel.SaveSnapshotCommand}"
+                        Icon="{ui:FontIcon FontFamily={StaticResource ScreenboxSymbolThemeFontFamily},
+                                           Glyph={StaticResource ImageExportGlyph}}"
+                        Text="{x:Bind strings:Resources.SaveCurrentFrame}"
+                        Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}">
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="S" Modifiers="Shift" />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem
+                        Command="{x:Bind ViewModel.CopySnapshotCommand}"
+                        Icon="{ui:FontIcon Glyph=&#xE8C8;}"
+                        Text="{x:Bind strings:Resources.CopyCurrentFrame}"
+                        Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}">
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="S" Modifiers="Control,Shift" />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem
+                        AccessKey="{x:Bind strings:KeyboardResources.MenuItemCastKey}"
+                        Click="CastMenuFlyoutItem_OnClick"
+                        Icon="{ui:FontIcon Glyph=&#xEC15;,
+                                           MirroredWhenRightToLeft=True}"
+                        IsEnabled="{x:Bind IsCastButtonEnabled(ViewModel.HasActiveItem), Mode=OneWay}"
+                        KeyTipPlacementMode="Left"
+                        Text="{x:Bind strings:Resources.Cast}">
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="K" Modifiers="Control" />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem
+                        Command="{x:Bind PlaybackSession.ToggleStatsForNerdsCommand}"
+                        Icon="{ui:FontIcon Glyph=&#xE9D9;}"
+                        Text="{x:Bind strings:Resources.StatsForNerds}">
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="D" Modifiers="Control,Shift" />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                    <!--  Advanced  -->
+                    <MenuFlyoutItem
+                        AccessKey="{x:Bind strings:KeyboardResources.MenuItemAdvancedKey}"
+                        CommandParameter="{x:Bind ViewModel.PlayQueue.CurrentItem, Mode=OneWay}"
+                        Icon="{ui:SymbolIcon Symbol=Setting}"
+                        IsEnabled="{x:Bind ViewModel.HasActiveItem, Mode=OneWay}"
+                        Text="{x:Bind strings:Resources.SetPlaybackOptions}"
+                        Visibility="{x:Bind ViewModel.IsAdvancedModeActive, Mode=OneWay}">
+                        <MenuFlyoutItem.Command>
+                            <commands:SetPlaybackOptionsCommand PlayCommand="{x:Bind ViewModel.ResetMediaPlaybackCommand}" />
+                        </MenuFlyoutItem.Command>
+                    </MenuFlyoutItem>
+                </MenuFlyoutSubItem>
 
                 <MenuFlyoutSeparator x:Name="ExtraOptionsSeparator" Visibility="Collapsed" />
                 <MenuFlyoutItem
@@ -494,6 +571,7 @@
                 AutomationProperties.Name="{x:Bind VolumeButton.(extensions:AcceleratorService.ToolTip), Mode=OneWay}"
                 Flyout="{StaticResource VolumeControlFlyout}"
                 IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
+                PointerWheelChanged="VolumeButton_OnPointerWheelChanged"
                 Style="{StaticResource PlayerButtonStyle}"
                 Visibility="Collapsed">
                 <FontIcon Glyph="{x:Bind converters:GlyphConverter.ToVolumeGlyph(VolumeControl.ViewModel.IsMute, VolumeControl.ViewModel.Volume), Mode=OneWay}" MirroredWhenRightToLeft="True" />

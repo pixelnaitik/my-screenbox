@@ -257,10 +257,10 @@ public sealed partial class ErrorInfoAutomationPeer : FrameworkElementAutomation
                 name = owner.Message;
             }
         }
-        // TODO: If there is no message, return the localized string for the emoticon
-        //else
-        //{
-        //}
+        else
+        {
+            name = Strings.Resources.Error;
+        }
 
         return name;
     }

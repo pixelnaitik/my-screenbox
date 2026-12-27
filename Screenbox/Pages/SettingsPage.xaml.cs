@@ -56,6 +56,16 @@ public sealed partial class SettingsPage : Page
         VlcCommandLineHelpTextParts = helpText.Contains("{0}")
             ? helpText.Split("{0}").Select(s => s.Trim()).Take(2).ToArray()
             : new[] { helpText, string.Empty };
+
+        SettingsPlaybackSpeedPresetsExpander.RegisterPropertyChangedCallback(
+            CommunityToolkit.WinUI.Controls.SettingsExpander.IsExpandedProperty,
+            (_, _) =>
+            {
+                if (!SettingsPlaybackSpeedPresetsExpander.IsExpanded)
+                {
+                    ViewModel.SpeedPresetError = PlaybackSpeedPresetError.None;
+                }
+            });
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -107,6 +117,18 @@ public sealed partial class SettingsPage : Page
         {
             TryAddSpeedPresetFromInput();
             e.Handled = true;
+        }
+        else if (ViewModel.SpeedPresetError != PlaybackSpeedPresetError.None)
+        {
+            ViewModel.SpeedPresetError = PlaybackSpeedPresetError.None;
+        }
+    }
+
+    private void NewSpeedPresetNumberBox_OnValueChanged(Microsoft.UI.Xaml.Controls.NumberBox sender, Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs args)
+    {
+        if (ViewModel.SpeedPresetError != PlaybackSpeedPresetError.None)
+        {
+            ViewModel.SpeedPresetError = PlaybackSpeedPresetError.None;
         }
     }
 

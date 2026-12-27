@@ -32,12 +32,14 @@ public interface IVideoFramePreviewService : IDisposable
 
     /// <summary>
     /// Retrieves a thumbnail frame stream representing the video near <paramref name="position"/>.
-    /// Returns a fresh stream backed by cached image bytes when available, or decodes the frame off
-    /// the UI thread using an independent preview pipeline. Caller owns the returned stream.
+    /// When <paramref name="exactFrame"/> is <see langword="false"/>, uses fast bucketed keyframe
+    /// decoding backed by the memory and disk caches. When <see langword="true"/>, decodes the
+    /// exact timestamp using frame-accurate seeking (memory-only cache). Caller owns the returned stream.
     /// </summary>
     Task<IRandomAccessStream?> GetFrameStreamAsync(
         TimeSpan position,
         uint maxWidth = 200,
         uint maxHeight = 140,
+        bool exactFrame = false,
         CancellationToken cancellationToken = default);
 }

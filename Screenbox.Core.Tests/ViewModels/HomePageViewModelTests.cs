@@ -29,6 +29,30 @@ public sealed class HomePageViewModelTests
         public Task ClearAsync() => Task.CompletedTask;
     }
 
+    private sealed class DummyProgressTracker : IPlaybackProgressTracker
+    {
+        private readonly Dictionary<string, TimeSpan> _items = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool IsLoaded { get; set; } = true;
+        public DateTimeOffset LastUpdated { get; private set; }
+        public TimeSpan GetPosition(string location) => _items.TryGetValue(location, out TimeSpan pos) ? pos : TimeSpan.Zero;
+        public void UpdateProgress(string location, TimeSpan position) { _items[location] = position; LastUpdated = DateTimeOffset.UtcNow; }
+        public void RemovePosition(string location) { _items.Remove(location); LastUpdated = DateTimeOffset.UtcNow; }
+        public void ClearAll() { _items.Clear(); LastUpdated = DateTimeOffset.UtcNow; }
+        public IReadOnlyList<MediaPlaybackProgress> GetAllProgress()
+        {
+            var list = new List<MediaPlaybackProgress>(_items.Count);
+            foreach (var kvp in _items)
+            {
+                list.Add(new MediaPlaybackProgress { Location = kvp.Key, Position = kvp.Value });
+            }
+
+            return list;
+        }
+        public Task LoadFromDiskAsync() { IsLoaded = true; return Task.CompletedTask; }
+        public Task SaveToDiskAsync() => Task.CompletedTask;
+    }
+
     [Test]
     public async Task PlaySelectedNext_QueuesSelectedItemsInNaturalForwardOrder()
     {
@@ -44,6 +68,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -101,6 +127,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -141,6 +169,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -195,6 +225,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -249,6 +281,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -286,6 +320,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -321,6 +357,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -373,6 +411,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -406,6 +446,8 @@ public sealed class HomePageViewModelTests
         var vm = new HomePageViewModel(
             recentContext,
             coordinator,
+            new DummyProgressTracker(),
+            libraryContext,
             selection,
             mediaFactory,
             null!,
@@ -433,5 +475,49 @@ public sealed class HomePageViewModelTests
         await Assert.That(sentQueue.Items[0].Origin).IsEqualTo(QueueOrigin.ForAlbum(album));
         await Assert.That(sentQueue.Items[1].Media).IsSameReferenceAs(singleTrack);
         await Assert.That(sentQueue.Items[1].Origin).IsNull();
+    }
+
+    [Test]
+    public async Task ContinueWatching_PopulatesFromTrackerAndRemovesItem()
+    {
+        var messenger = new StrongReferenceMessenger();
+        var recentContext = new RecentContext(messenger);
+        var coordinator = new DummyCoordinator();
+        var progressTracker = new DummyProgressTracker();
+        var selection = new SelectionViewModel();
+        var libraryContext = new LibraryContext();
+        var mediaFactory = new MediaViewModelFactory(new MediaSourceFactory(new FilesService(NullLogger<FilesService>.Instance)), libraryContext);
+        var generalSettings = new GeneralSettingsContext(new MemorySettingsStorage());
+
+        var video = new MediaViewModel(new UriMediaSource(new Uri("https://example.com/movie.mp4")))
+        {
+            Name = "Sample Movie",
+            MediaInfo = new MediaInfo(Enums.MediaPlaybackType.Video, new MusicInfo(), new VideoInfo { Duration = TimeSpan.FromMinutes(60) }),
+        };
+        recentContext.Recent = (IRecentItem[])[new RecentMediaItemViewModel(video, messenger)];
+        progressTracker.UpdateProgress(video.Location, TimeSpan.FromMinutes(15));
+
+        var vm = new HomePageViewModel(
+            recentContext,
+            coordinator,
+            progressTracker,
+            libraryContext,
+            selection,
+            mediaFactory,
+            null!,
+            generalSettings,
+            null!,
+            messenger);
+
+        await vm.RefreshContinueWatchingAsync();
+
+        await Assert.That(vm.ContinueWatching.Count).IsEqualTo(1);
+        await Assert.That(vm.ContinueWatching[0].Media).IsSameReferenceAs(video);
+        await Assert.That(vm.ContinueWatching[0].Position).IsEqualTo(TimeSpan.FromMinutes(15));
+        await Assert.That(vm.ContinueWatching[0].ProgressPercent).IsEqualTo(25.0);
+
+        await vm.RemoveContinueWatchingCommand.ExecuteAsync(vm.ContinueWatching[0]);
+        await Assert.That(vm.ContinueWatching).IsEmpty();
+        await Assert.That(progressTracker.GetPosition(video.Location)).IsEqualTo(TimeSpan.Zero);
     }
 }

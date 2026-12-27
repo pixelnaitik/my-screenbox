@@ -205,4 +205,41 @@ public static class PlaybackSpeedHelper
 
         return false;
     }
+
+    /// <summary>
+    /// Finds the next or previous playback speed preset relative to <paramref name="currentRate"/>
+    /// after ordering the available presets ascending. Clamps to the lowest/highest preset.
+    /// </summary>
+    public static double GetAdjacentPreset(double currentRate, IEnumerable<double> presets, bool increase)
+    {
+        double[] ordered = SanitizePresets(presets).OrderBy(static x => x).ToArray();
+        if (ordered.Length == 0)
+        {
+            return DefaultSpeed;
+        }
+
+        double current = Normalize(currentRate);
+        if (increase)
+        {
+            foreach (double value in ordered)
+            {
+                if (value > current + Tolerance)
+                {
+                    return value;
+                }
+            }
+
+            return ordered[^1];
+        }
+
+        for (int i = ordered.Length - 1; i >= 0; i--)
+        {
+            if (ordered[i] < current - Tolerance)
+            {
+                return ordered[i];
+            }
+        }
+
+        return ordered[0];
+    }
 }

@@ -728,9 +728,14 @@
                     <interactivity:Interaction.Behaviors>
                         <behaviors:SettingsExpanderXYNavigationBehavior />
                     </interactivity:Interaction.Behaviors>
-                    <Button
-                        Command="{x:Bind ViewModel.RestoreDefaultSpeedPresetsCommand}"
-                        Content="{x:Bind strings:Resources.RestoreDefaults}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Command="{x:Bind ViewModel.SortSpeedPresetsAscendingCommand}"
+                            Content="{x:Bind strings:Resources.SortAscending}" />
+                        <Button
+                            Command="{x:Bind ViewModel.RestoreDefaultSpeedPresetsCommand}"
+                            Content="{x:Bind strings:Resources.RestoreDefaults}" />
+                    </StackPanel>
                     <ctc:SettingsExpander.Items>
                         <ctc:SettingsCard
                             HorizontalContentAlignment="Stretch"
@@ -758,7 +763,8 @@
                                         PlaceholderText="{x:Bind strings:Resources.SpeedPresetInputPlaceholder}"
                                         SmallChange="0.05"
                                         SpinButtonPlacementMode="Compact"
-                                        ValidationMode="InvalidInputOverwritten" />
+                                        ValidationMode="InvalidInputOverwritten"
+                                        ValueChanged="NewSpeedPresetNumberBox_OnValueChanged" />
                                     <Button
                                         Grid.Column="1"
                                         MinWidth="{StaticResource SettingsCardButtonMinWidth}"
@@ -800,6 +806,36 @@
                         </ctc:SettingsCard>
                     </ctc:SettingsExpander.Items>
                 </ctc:SettingsExpander>
+
+                <ctc:SettingsCard
+                    Margin="{StaticResource SettingsCardMargin}"
+                    Description="{x:Bind strings:Resources.SettingsRememberPlaybackSpeedDescription}"
+                    Header="{x:Bind strings:Resources.SettingsRememberPlaybackSpeedHeader}"
+                    HeaderIcon="{ui:FontIcon Glyph=&#xE81C;}">
+                    <ToggleSwitch
+                        AutomationProperties.HelpText="{x:Bind strings:Resources.SettingsRememberPlaybackSpeedDescription}"
+                        IsOn="{x:Bind ViewModel.PlaybackSettings.RememberPlaybackSpeed, Mode=TwoWay}" />
+                </ctc:SettingsCard>
+
+                <ctc:SettingsCard
+                    Margin="{StaticResource SettingsCardMargin}"
+                    Description="{x:Bind strings:Resources.SettingsStepSpeedByPresetsDescription}"
+                    Header="{x:Bind strings:Resources.SettingsStepSpeedByPresetsHeader}"
+                    HeaderIcon="{ui:FontIcon Glyph=&#xE893;}">
+                    <ToggleSwitch
+                        AutomationProperties.HelpText="{x:Bind strings:Resources.SettingsStepSpeedByPresetsDescription}"
+                        IsOn="{x:Bind ViewModel.PlaybackSettings.StepSpeedByPresets, Mode=TwoWay}" />
+                </ctc:SettingsCard>
+
+                <ctc:SettingsCard
+                    Margin="{StaticResource SettingsCardMargin}"
+                    Description="{x:Bind strings:Resources.SettingsTimelinePreviewDescription}"
+                    Header="{x:Bind strings:Resources.SettingsTimelinePreviewHeader}"
+                    HeaderIcon="{ui:FontIcon Glyph=&#xE8B9;}">
+                    <ToggleSwitch
+                        AutomationProperties.HelpText="{x:Bind strings:Resources.SettingsTimelinePreviewDescription}"
+                        IsOn="{x:Bind ViewModel.PlaybackSettings.EnableTimelinePreview, Mode=TwoWay}" />
+                </ctc:SettingsCard>
 
                 <!--  Advanced section  -->
                 <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="{x:Bind strings:Resources.SettingsCategoryAdvanced}" />

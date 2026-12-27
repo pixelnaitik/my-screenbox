@@ -18,6 +18,21 @@ public sealed partial class PlaybackSettingsContext : SettingsContextBase<Playba
     private const string PersistPlaybackPositionKey = "Privacy/PersistPlaybackPosition";
     private const string RestorePlaybackPositionKey = "General/RestorePlaybackPosition";
     private const string PlaybackSpeedPresetsKey = "Playback/SpeedPresets";
+    private const string RememberPlaybackSpeedKey = "Playback/RememberSpeed";
+    private const string LastPlaybackRateKey = "Playback/LastSpeed";
+    private const string StepSpeedByPresetsKey = "Playback/StepSpeedByPresets";
+    private const string EnableTimelinePreviewKey = "Playback/EnableTimelinePreview";
+    private const string EqualizerEnabledKey = "Audio/EqualizerEnabled";
+    private const string EqualizerPresetIndexKey = "Audio/EqualizerPresetIndex";
+    private const string EqualizerPreAmpKey = "Audio/EqualizerPreAmp";
+    private const string EqualizerBandsKey = "Audio/EqualizerBands";
+    private const string PreferredAudioDeviceIdKey = "Audio/PreferredDeviceId";
+    private const string SubtitleScaleKey = "Subtitles/Scale";
+    private const string VideoBrightnessKey = "Video/Brightness";
+    private const string VideoContrastKey = "Video/Contrast";
+    private const string VideoSaturationKey = "Video/Saturation";
+    private const string VideoHueKey = "Video/Hue";
+    private const string VideoGammaKey = "Video/Gamma";
 
     public int Volume
     {
@@ -59,6 +74,96 @@ public sealed partial class PlaybackSettingsContext : SettingsContextBase<Playba
     {
         get => Get(PlaybackSpeedPresetsKey, PlaybackSpeedHelper.DefaultPresetsSerialized);
         set => Set(PlaybackSpeedPresetsKey, value);
+    }
+
+    public bool RememberPlaybackSpeed
+    {
+        get => Get(RememberPlaybackSpeedKey, false);
+        set => Set(RememberPlaybackSpeedKey, value);
+    }
+
+    public double LastPlaybackRate
+    {
+        get => Get(LastPlaybackRateKey, PlaybackSpeedHelper.DefaultSpeed);
+        set => Set(LastPlaybackRateKey, PlaybackSpeedHelper.Normalize(value));
+    }
+
+    public bool StepSpeedByPresets
+    {
+        get => Get(StepSpeedByPresetsKey, false);
+        set => Set(StepSpeedByPresetsKey, value);
+    }
+
+    public bool EnableTimelinePreview
+    {
+        get => Get(EnableTimelinePreviewKey, true);
+        set => Set(EnableTimelinePreviewKey, value);
+    }
+
+    public bool EqualizerEnabled
+    {
+        get => Get(EqualizerEnabledKey, false);
+        set => Set(EqualizerEnabledKey, value);
+    }
+
+    public int EqualizerPresetIndex
+    {
+        get => Get(EqualizerPresetIndexKey, -1);
+        set => Set(EqualizerPresetIndexKey, value);
+    }
+
+    public double EqualizerPreAmp
+    {
+        get => Get(EqualizerPreAmpKey, 0.0);
+        set => Set(EqualizerPreAmpKey, value);
+    }
+
+    public string EqualizerBands
+    {
+        get => Get(EqualizerBandsKey, EqualizerHelper.DefaultBandsSerialized);
+        set => Set(EqualizerBandsKey, value);
+    }
+
+    public string PreferredAudioDeviceId
+    {
+        get => Get(PreferredAudioDeviceIdKey, string.Empty);
+        set => Set(PreferredAudioDeviceIdKey, value);
+    }
+
+    public double SubtitleScale
+    {
+        get => Get(SubtitleScaleKey, 1.0);
+        set => Set(SubtitleScaleKey, System.Math.Clamp(value, 0.5, 2.0));
+    }
+
+    public double VideoBrightness
+    {
+        get => Get(VideoBrightnessKey, 1.0);
+        set => Set(VideoBrightnessKey, System.Math.Clamp(value, 0.0, 2.0));
+    }
+
+    public double VideoContrast
+    {
+        get => Get(VideoContrastKey, 1.0);
+        set => Set(VideoContrastKey, System.Math.Clamp(value, 0.0, 2.0));
+    }
+
+    public double VideoSaturation
+    {
+        get => Get(VideoSaturationKey, 1.0);
+        set => Set(VideoSaturationKey, System.Math.Clamp(value, 0.0, 3.0));
+    }
+
+    public double VideoHue
+    {
+        get => Get(VideoHueKey, 0.0);
+        set => Set(VideoHueKey, System.Math.Clamp(value, -180.0, 180.0));
+    }
+
+    public double VideoGamma
+    {
+        get => Get(VideoGammaKey, 1.0);
+        set => Set(VideoGammaKey, System.Math.Clamp(value, 0.01, 10.0));
     }
 
     /// <summary>

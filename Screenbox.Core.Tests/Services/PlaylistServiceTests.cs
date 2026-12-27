@@ -42,6 +42,9 @@ public class PlaylistServiceTests
         public Task UpsertRecentEntryAsync(RecentEntryDto entry, string? replaceEntryId = null, int maxEntries = 100) => throw new NotImplementedException();
         public Task DeleteRecentEntryAsync(string id) => throw new NotImplementedException();
         public Task ClearRecentEntriesAsync() => throw new NotImplementedException();
+        public Task<List<MediaBookmark>> GetBookmarksAsync(string location) => Task.FromResult(new List<MediaBookmark>());
+        public Task<MediaBookmark> AddBookmarkAsync(string location, TimeSpan position, string label) => throw new NotImplementedException();
+        public Task DeleteBookmarkAsync(long id) => Task.CompletedTask;
 
         public Task SavePlaylistAsync(PlaylistRecordDto playlist)
         {

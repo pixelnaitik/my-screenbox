@@ -1278,5 +1278,236 @@
     <value>Fast forward {0} seconds</value>
     <comment>#Format[Int32 seconds]</comment>
   </data>
+  <data name="Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="SortAscending" xml:space="preserve">
+    <value>Sort ascending</value>
+  </data>
+  <data name="SettingsRememberPlaybackSpeedHeader" xml:space="preserve">
+    <value>Remember playback speed</value>
+  </data>
+  <data name="SettingsRememberPlaybackSpeedDescription" xml:space="preserve">
+    <value>Keep the last selected playback speed across app restarts</value>
+  </data>
+  <data name="SettingsStepSpeedByPresetsHeader" xml:space="preserve">
+    <value>Step keyboard speed through presets</value>
+  </data>
+  <data name="SettingsStepSpeedByPresetsDescription" xml:space="preserve">
+    <value>Shift+, and Shift+. jump between your configured presets instead of fixed 0.25× steps</value>
+  </data>
+  <data name="SettingsTimelinePreviewHeader" xml:space="preserve">
+    <value>Timeline hover thumbnail preview</value>
+  </data>
+  <data name="SettingsTimelinePreviewDescription" xml:space="preserve">
+    <value>Show video frame previews when hovering over the seek bar (cached on disk for smoother scrubbing)</value>
+  </data>
+  <data name="HighSpeedAudioWarning" xml:space="preserve">
+    <value>Playback above 3× may introduce audio distortion.</value>
+  </data>
+  <data name="AudioOutputDevice" xml:space="preserve">
+    <value>Output device</value>
+  </data>
+  <data name="SystemDefaultDevice" xml:space="preserve">
+    <value>System default</value>
+  </data>
+  <data name="Equalizer" xml:space="preserve">
+    <value>Equalizer</value>
+  </data>
+  <data name="EqualizerPreset" xml:space="preserve">
+    <value>Preset</value>
+  </data>
+  <data name="EqualizerPreamp" xml:space="preserve">
+    <value>Preamp</value>
+  </data>
+  <data name="EqualizerCustom" xml:space="preserve">
+    <value>Custom</value>
+  </data>
+  <data name="VideoAdjustments" xml:space="preserve">
+    <value>Video adjustments</value>
+  </data>
+  <data name="Brightness" xml:space="preserve">
+    <value>Brightness</value>
+  </data>
+  <data name="Contrast" xml:space="preserve">
+    <value>Contrast</value>
+  </data>
+  <data name="Saturation" xml:space="preserve">
+    <value>Saturation</value>
+  </data>
+  <data name="Hue" xml:space="preserve">
+    <value>Hue</value>
+  </data>
+  <data name="Gamma" xml:space="preserve">
+    <value>Gamma</value>
+  </data>
+  <data name="VideoAdjustmentsResetStatusMessage" xml:space="preserve">
+    <value>Video adjustments: Reset</value>
+  </data>
+  <data name="CopyCurrentFrame" xml:space="preserve">
+    <value>Copy current frame</value>
+  </data>
+  <data name="FrameCopiedStatusMessage" xml:space="preserve">
+    <value>Frame copied to clipboard</value>
+  </data>
+  <data name="AbLoop" xml:space="preserve">
+    <value>A-B loop</value>
+  </data>
+  <data name="SetLoopPointA" xml:space="preserve">
+    <value>Set point A</value>
+  </data>
+  <data name="SetLoopPointB" xml:space="preserve">
+    <value>Set point B</value>
+  </data>
+  <data name="ClearAbLoop" xml:space="preserve">
+    <value>Clear loop</value>
+  </data>
+  <data name="LoopPointAStatusMessage" xml:space="preserve">
+    <value>Loop A: {0}</value>
+    <comment>#Format[String time]</comment>
+  </data>
+  <data name="LoopPointBStatusMessage" xml:space="preserve">
+    <value>Loop B: {0}</value>
+    <comment>#Format[String time]</comment>
+  </data>
+  <data name="LoopClearedStatusMessage" xml:space="preserve">
+    <value>A-B loop cleared</value>
+  </data>
+  <data name="Bookmarks" xml:space="preserve">
+    <value>Bookmarks</value>
+  </data>
+  <data name="AddBookmark" xml:space="preserve">
+    <value>Add bookmark here</value>
+  </data>
+  <data name="NoBookmarks" xml:space="preserve">
+    <value>No bookmarks yet</value>
+  </data>
+  <data name="BookmarkAddedStatusMessage" xml:space="preserve">
+    <value>Bookmark saved at {0}</value>
+    <comment>#Format[String time]</comment>
+  </data>
+  <data name="SubtitleScale" xml:space="preserve">
+    <value>Subtitle size</value>
+  </data>
+  <data name="SubtitleScaleHint" xml:space="preserve">
+    <value>Applies to newly opened videos or after reloading playback</value>
+  </data>
+  <data name="ContinueWatching" xml:space="preserve">
+    <value>Continue watching</value>
+  </data>
+  <data name="PropertyDescription" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="PropertyDate" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="PropertyDirector" xml:space="preserve">
+    <value>Director</value>
+  </data>
+  <data name="PropertyActors" xml:space="preserve">
+    <value>Actors</value>
+  </data>
+  <data name="PropertyShowName" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="PropertySeason" xml:space="preserve">
+    <value>Season</value>
+  </data>
+  <data name="PropertyEpisode" xml:space="preserve">
+    <value>Episode</value>
+  </data>
+  <data name="PropertyContainerFormat" xml:space="preserve">
+    <value>Container format</value>
+  </data>
+  <data name="PropertyOverallBitRate" xml:space="preserve">
+    <value>Overall bit rate</value>
+  </data>
+  <data name="PropertyChapters" xml:space="preserve">
+    <value>Chapters</value>
+  </data>
+  <data name="PropertyEmbeddedArtwork" xml:space="preserve">
+    <value>Embedded artwork</value>
+  </data>
+  <data name="PropertyAspectRatio" xml:space="preserve">
+    <value>Sample aspect ratio</value>
+  </data>
+  <data name="PropertyFrameRate" xml:space="preserve">
+    <value>Frame rate</value>
+  </data>
+  <data name="PropertyCodec" xml:space="preserve">
+    <value>Codec</value>
+  </data>
+  <data name="PropertyFourCc" xml:space="preserve">
+    <value>FourCC</value>
+  </data>
+  <data name="PropertyProfile" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="PropertyLevel" xml:space="preserve">
+    <value>Level</value>
+  </data>
+  <data name="PropertyOrientation" xml:space="preserve">
+    <value>Orientation</value>
+  </data>
+  <data name="PropertyProjection" xml:space="preserve">
+    <value>Projection</value>
+  </data>
+  <data name="PropertyChannels" xml:space="preserve">
+    <value>Channels</value>
+  </data>
+  <data name="PropertySampleRate" xml:space="preserve">
+    <value>Sample rate</value>
+  </data>
+  <data name="PropertyEncoding" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="PropertyLanguage" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="PropertyTrackId" xml:space="preserve">
+    <value>Track ID</value>
+  </data>
+  <data name="PropertyTrackTitle" xml:space="preserve">
+    <value>Track title</value>
+  </data>
+  <data name="PropertyDisc" xml:space="preserve">
+    <value>Disc</value>
+  </data>
+  <data name="PropertyRating" xml:space="preserve">
+    <value>Rating</value>
+  </data>
+  <data name="PropertyCopyright" xml:space="preserve">
+    <value>Copyright</value>
+  </data>
+  <data name="PropertyPublisher" xml:space="preserve">
+    <value>Publisher</value>
+  </data>
+  <data name="PropertyEncodedBy" xml:space="preserve">
+    <value>Encoded by</value>
+  </data>
+  <data name="PropertyEncoderSettings" xml:space="preserve">
+    <value>Encoder settings</value>
+  </data>
+  <data name="PropertyFileName" xml:space="preserve">
+    <value>File name</value>
+  </data>
+  <data name="PropertyCreated" xml:space="preserve">
+    <value>Date created</value>
+  </data>
+  <data name="CopyAll" xml:space="preserve">
+    <value>Copy all</value>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="StatsForNerds" xml:space="preserve">
+    <value>Stats for nerds</value>
+  </data>
+  <data name="StatsBitrateActivity" xml:space="preserve">
+    <value>Bitrate (Mbps)</value>
+  </data>
+  <data name="StatsFrameActivity" xml:space="preserve">
+    <value>Decoded frames / sample</value>
+  </data>
 </root>
 

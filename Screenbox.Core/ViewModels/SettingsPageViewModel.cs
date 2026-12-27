@@ -442,6 +442,19 @@ public sealed partial class SettingsPageViewModel : ObservableRecipient
         UpdatePlaybackSpeedSummary();
     }
 
+    /// <summary>
+    /// Sorts the current playback speed presets in ascending order and persists them.
+    /// </summary>
+    [RelayCommand]
+    public void SortSpeedPresetsAscending()
+    {
+        SpeedPresetError = PlaybackSpeedPresetError.None;
+        double[] sorted = PlaybackSpeedPresets.Select(static p => p.Value).OrderBy(static v => v).ToArray();
+        ApplyPresetsToCollection(sorted);
+        PlaybackSettings.SetPlaybackSpeedPresets(sorted);
+        UpdatePlaybackSpeedSummary();
+    }
+
     private void LoadPlaybackSpeedPresets()
     {
         ApplyPresetsToCollection(PlaybackSettings.GetPlaybackSpeedPresets());

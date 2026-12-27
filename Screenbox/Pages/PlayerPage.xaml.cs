@@ -8,6 +8,7 @@ using CommunityToolkit.WinUI;
 using Screenbox.Controls;
 using Screenbox.Converters;
 using Screenbox.Core.Enums;
+using Screenbox.Core.Helpers;
 using Screenbox.Core.ViewModels;
 using Screenbox.Helpers;
 using Windows.ApplicationModel.DataTransfer;
@@ -329,12 +330,16 @@ public sealed partial class PlayerPage : Page
                 : "AudioOnly")
             : "Video";
         VisualStateManager.GoToState(this, contentVisualStateName, true);
+    }
 
-        // Update lively options button visibility
-        // TODO: Use XAML visual state to encode this logic
-        LivelyOptionsButton.Visibility = ViewModel.PlayerVisibility == PlayerVisibilityState.Visible &&
-                                         ViewModel.ViewMode != WindowViewMode.Compact &&
-                                         ViewModel.AudioOnly
+    private Visibility InvertBoolToVisibility(bool value)
+    {
+        return value ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private Visibility GetLivelyOptionsVisibility(PlayerVisibilityState visibility, WindowViewMode viewMode, bool audioOnly)
+    {
+        return visibility == PlayerVisibilityState.Visible && viewMode != WindowViewMode.Compact && audioOnly
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -562,7 +567,9 @@ public sealed partial class PlayerPage : Page
             PlaybackCommandKind.Volume when value is int volume => Strings.Resources.VolumeChangeStatusMessage(volume),
             // Use LRE/PDF marks to prevent RTL BiDi reordering, except for Arabic where it forces Western digit shaping.
             PlaybackCommandKind.RateUp or PlaybackCommandKind.RateDown when value is double rate
-                => _isArabicLanguage ? $"{rate.ToString("0.##", CultureInfo.CurrentCulture)}×" : $"\u202A{rate.ToString("0.##", CultureInfo.CurrentCulture)}×\u202C",
+                => _isArabicLanguage
+                    ? PlaybackSpeedHelper.FormatSpeed(rate, includeSpace: false)
+                    : $"\u202A{PlaybackSpeedHelper.FormatSpeed(rate, includeSpace: false)}\u202C",
             PlaybackCommandKind.AspectRatio when value is string ratio
                 => Strings.Resources.AspectRatioStatusMessage(ItemLabelHelper.GetValueOrFallback(ResourceNameToResourceStringConverter.FromName(ratio), ratio)),
             PlaybackCommandKind.Scale when value is double scale => Strings.Resources.ScaleStatus($"{scale * 100:0.##}%"),
@@ -571,6 +578,12 @@ public sealed partial class PlayerPage : Page
             PlaybackCommandKind.VideoTransform when value is VideoTransform transform
                 => GetVideoTransformStatusMessage(transform),
             PlaybackCommandKind.VideoSettingsReset => Strings.Resources.VideoSettingsResetStatusMessage,
+            PlaybackCommandKind.VideoAdjustmentsReset => Strings.Resources.VideoAdjustmentsResetStatusMessage,
+            PlaybackCommandKind.FrameCopied => Strings.Resources.FrameCopiedStatusMessage,
+            PlaybackCommandKind.LoopPointA when value is string posA => Strings.Resources.LoopPointAStatusMessage(posA),
+            PlaybackCommandKind.LoopPointB when value is string posB => Strings.Resources.LoopPointBStatusMessage(posB),
+            PlaybackCommandKind.LoopCleared => Strings.Resources.LoopClearedStatusMessage,
+            PlaybackCommandKind.BookmarkAdded when value is string bookmarkPos => Strings.Resources.BookmarkAddedStatusMessage(bookmarkPos),
             _ when value is string str => str,
             _ => string.Empty,
         };

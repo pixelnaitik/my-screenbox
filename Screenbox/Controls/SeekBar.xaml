@@ -9,6 +9,7 @@
     xmlns:strings="using:Screenbox.Strings"
     d:DesignHeight="32"
     d:DesignWidth="400"
+    Loaded="SeekBar_OnLoaded"
     Unloaded="SeekBar_OnUnloaded"
     mc:Ignorable="d">
 
@@ -116,8 +117,25 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         CornerRadius="{StaticResource ControlCornerRadius}"
                         Visibility="Collapsed">
-                        <Image x:Name="PreviewImage" Stretch="UniformToFill" />
+                        <Image
+                            x:Name="PreviewImage"
+                            RenderTransformOrigin="0.5,0.5"
+                            Stretch="UniformToFill">
+                            <Image.RenderTransform>
+                                <CompositeTransform x:Name="PreviewImageTransform" />
+                            </Image.RenderTransform>
+                        </Image>
                     </Border>
+                    <TextBlock
+                        x:Name="PreviewChapterText"
+                        MaxWidth="196"
+                        Margin="6,0,6,0"
+                        HorizontalAlignment="Center"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap"
+                        Visibility="Collapsed" />
                     <TextBlock
                         x:Name="PreviewTimeText"
                         Margin="6,0,6,1"

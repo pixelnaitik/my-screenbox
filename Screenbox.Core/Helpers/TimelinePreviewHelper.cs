@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Screenbox.Core.Helpers;
 
@@ -14,8 +16,8 @@ public static class TimelinePreviewHelper
 
     /// <summary>
     /// Computes an adaptive cache bucket interval for a media item of the given <paramref name="duration"/>.
-    /// Short clips get fine granularity (1 s) while feature-length videos use coarser buckets
-    /// to avoid redundant frame decodes when scrubbing small pixel distances.
+    /// Short clips get fine granularity (1 s) while feature-length videos use tighter buckets (up to 5 s)
+    /// to stay responsive without large timestamp drift.
     /// </summary>
     public static TimeSpan ComputeBucketInterval(TimeSpan duration)
     {
@@ -27,24 +29,24 @@ public static class TimelinePreviewHelper
         double seconds = duration.TotalSeconds;
         double bucketSeconds = seconds switch
         {
-            <= 120 => 1,
-            <= 600 => 2,
-            <= 1800 => 5,
-            <= 5400 => 10,
-            _ => 15,
+            <= 300 => 1,
+            <= 1200 => 2,
+            <= 3600 => 3,
+            _ => 5,
         };
 
         return TimeSpan.FromSeconds(bucketSeconds);
     }
 
     /// <summary>
-    /// Maps a playback position to its quantized bucket index and representative timestamp.
+    /// Maps a playback position to its floored bucket index and representative timestamp
+    /// so bucketed preview thumbnails never jump ahead of the hovered timestamp.
     /// </summary>
     public static (long BucketIndex, TimeSpan BucketTime) QuantizePosition(TimeSpan position, TimeSpan duration)
     {
         TimeSpan interval = ComputeBucketInterval(duration);
         TimeSpan clamped = ClampPosition(position, duration);
-        long bucketIndex = (long)Math.Round(clamped.TotalMilliseconds / interval.TotalMilliseconds, MidpointRounding.AwayFromZero);
+        long bucketIndex = (long)Math.Floor(clamped.TotalMilliseconds / interval.TotalMilliseconds);
         TimeSpan bucketTime = ClampPosition(TimeSpan.FromMilliseconds(bucketIndex * interval.TotalMilliseconds), duration);
         return (bucketIndex, bucketTime);
     }
@@ -138,5 +140,57 @@ public static class TimelinePreviewHelper
         double relative = pointerX / trackWidth;
         double thumbOffset = thumbWidth > 0 ? thumbWidth * (relative - 0.5) : 0;
         return Math.Clamp((pointerX + thumbOffset) / trackWidth, 0, 1);
+    }
+
+    /// <summary>
+    /// Computes a deterministic, filesystem-safe disk cache key for a video source.
+    /// Incorporates file size and last-modified timestamp so replaced files invalidate stale thumbnails.
+    /// </summary>
+    public static string ComputeDiskCacheKey(string location, ulong fileSize, long modifiedTicks)
+    {
+        // Version prefix invalidates stale bucket indices created under older quantization intervals.
+        string raw = $"v2|{location.ToLowerInvariant()}|{fileSize}|{modifiedTicks}";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+        return Convert.ToHexString(hash)[..16].ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Finds the chapter title active at <paramref name="position"/>, if any.
+    /// </summary>
+    public static string? FindChapterTitle(
+        System.Collections.Generic.IReadOnlyList<Windows.Media.Core.ChapterCue>? chapters,
+        TimeSpan position)
+    {
+        if (chapters is null || chapters.Count == 0)
+        {
+            return null;
+        }
+
+        Windows.Media.Core.ChapterCue? bestMatch = null;
+        for (int i = 0; i < chapters.Count; i++)
+        {
+            Windows.Media.Core.ChapterCue cue = chapters[i];
+            if (position < cue.StartTime)
+            {
+                continue;
+            }
+
+            if (cue.Duration > TimeSpan.Zero)
+            {
+                if (position < cue.StartTime + cue.Duration)
+                {
+                    return string.IsNullOrWhiteSpace(cue.Title) ? null : cue.Title;
+                }
+
+                continue;
+            }
+
+            if (bestMatch is null || cue.StartTime >= bestMatch.StartTime)
+            {
+                bestMatch = cue;
+            }
+        }
+
+        return bestMatch is null || string.IsNullOrWhiteSpace(bestMatch.Title) ? null : bestMatch.Title;
     }
 }

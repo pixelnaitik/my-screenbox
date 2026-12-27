@@ -5,6 +5,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
 using Screenbox.Core.Helpers;
+using Screenbox.Core.Models;
 using Screenbox.Core.ViewModels;
 using Screenbox.Helpers;
 using Windows.System;
@@ -104,6 +105,7 @@ public sealed partial class PlayerControls : UserControl
     private void NormalPlayerContextMenu_OnOpening(object sender, object e)
     {
         RebuildPlaybackSpeedMenu();
+        RebuildBookmarksMenu();
     }
 
     public void FocusFirstButton(FocusState value = FocusState.Programmatic)
@@ -132,6 +134,87 @@ public sealed partial class PlayerControls : UserControl
         Flyout customAspectFlyout = (Flyout)Resources["CustomAspectRatioFlyout"];
         AspectRatioTextBox.Header = Strings.Resources.CustomAspectRatio;
         customAspectFlyout.ShowAt(MenuAnchor);
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
+    private void EqualizerMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        Flyout equalizerFlyout = (Flyout)Resources["EqualizerFlyout"];
+        equalizerFlyout.ShowAt(MenuAnchor);
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
+    private void VideoAdjustmentsMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        Flyout adjustmentsFlyout = (Flyout)Resources["VideoAdjustmentsFlyout"];
+        adjustmentsFlyout.ShowAt(MenuAnchor);
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(UIElement))]
+    private void VolumeButton_OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        var pointer = e.GetCurrentPoint((UIElement)sender);
+        int mouseWheelDelta = pointer.Properties.MouseWheelDelta;
+        bool isTouchpad = TouchpadHelper.IsTouchpadDelta(mouseWheelDelta);
+        int volumeChange = isTouchpad
+            ? (mouseWheelDelta < 0 ? 5 : -5)
+            : (mouseWheelDelta > 0 ? 5 : -5);
+        VolumeControl.ViewModel.SetVolume(volumeChange, true);
+        e.Handled = true;
+    }
+
+    private bool IsAbLoopClearEnabled(TimeSpan? pointA, TimeSpan? pointB)
+    {
+        return pointA.HasValue || pointB.HasValue;
+    }
+
+    private void RebuildBookmarksMenu()
+    {
+        BookmarksSubMenu.Items.Clear();
+
+        MenuFlyoutItem addItem = new()
+        {
+            Command = PlaybackSession.AddBookmarkCommand,
+            Icon = new FontIcon { Glyph = "\uE710" },
+            Text = Strings.Resources.AddBookmark,
+        };
+        BookmarksSubMenu.Items.Add(addItem);
+        BookmarksSubMenu.Items.Add(new MenuFlyoutSeparator());
+
+        if (PlaybackSession.Bookmarks.Count == 0)
+        {
+            BookmarksSubMenu.Items.Add(new MenuFlyoutItem
+            {
+                IsEnabled = false,
+                Text = Strings.Resources.NoBookmarks,
+            });
+            return;
+        }
+
+        MenuFlyoutSubItem removeSubMenu = new()
+        {
+            Icon = new FontIcon { Glyph = "\uE74D" },
+            Text = Strings.Resources.Remove,
+        };
+
+        foreach (MediaBookmark bookmark in PlaybackSession.Bookmarks)
+        {
+            BookmarksSubMenu.Items.Add(new MenuFlyoutItem
+            {
+                Command = PlaybackSession.JumpToBookmarkCommand,
+                CommandParameter = bookmark,
+                Text = bookmark.Label,
+            });
+            removeSubMenu.Items.Add(new MenuFlyoutItem
+            {
+                Command = PlaybackSession.RemoveBookmarkCommand,
+                CommandParameter = bookmark,
+                Text = bookmark.Label,
+            });
+        }
+
+        BookmarksSubMenu.Items.Add(new MenuFlyoutSeparator());
+        BookmarksSubMenu.Items.Add(removeSubMenu);
     }
 
     private bool IsCastButtonEnabled(bool hasActiveItem)

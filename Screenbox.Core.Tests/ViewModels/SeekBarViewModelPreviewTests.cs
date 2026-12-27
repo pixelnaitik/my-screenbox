@@ -40,6 +40,7 @@ public partial class SeekBarViewModelPreviewTests
         public int RequestCalls { get; private set; }
         public IMediaSource? LastPreparedSource { get; private set; }
         public TimeSpan LastRequestedPosition { get; private set; }
+        public bool LastExactFrame { get; private set; }
 
         public void Prepare(IMediaSource? source, TimeSpan duration, uint videoWidth, uint videoHeight)
         {
@@ -57,10 +58,12 @@ public partial class SeekBarViewModelPreviewTests
             TimeSpan position,
             uint maxWidth = 200,
             uint maxHeight = 140,
+            bool exactFrame = false,
             CancellationToken cancellationToken = default)
         {
             RequestCalls++;
             LastRequestedPosition = position;
+            LastExactFrame = exactFrame;
             return Task.FromResult<IRandomAccessStream?>(new InMemoryRandomAccessStream());
         }
 
@@ -104,5 +107,11 @@ public partial class SeekBarViewModelPreviewTests
         await Assert.That(stream).IsNotNull();
         await Assert.That(previewService.RequestCalls).IsEqualTo(1);
         await Assert.That(previewService.LastRequestedPosition).IsEqualTo(TimeSpan.FromSeconds(635));
+        await Assert.That(previewService.LastExactFrame).IsFalse();
+
+        using var exactStream = await seekBarVm.RequestPreviewFrameAsync(TimeSpan.FromSeconds(635.75), exactFrame: true);
+        await Assert.That(exactStream).IsNotNull();
+        await Assert.That(previewService.RequestCalls).IsEqualTo(2);
+        await Assert.That(previewService.LastExactFrame).IsTrue();
     }
 }

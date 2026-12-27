@@ -12,7 +12,7 @@
     Style="{StaticResource DefaultContentDialogStyle}"
     mc:Ignorable="d">
 
-    <Grid>
+    <Grid MinWidth="420">
         <controls:PropertiesView Media="{x:Bind Media, Mode=OneWay}" />
     </Grid>
 </ContentDialog>

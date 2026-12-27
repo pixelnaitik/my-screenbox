@@ -105,7 +105,8 @@ public static class MediaInfoExtensions
         {
             Size = size,
             DateModified = dateModified,
-            ArtworkUri = artworkUri
+            ArtworkUri = artworkUri,
+            TechnicalDetails = source.TechnicalDetails ?? target.TechnicalDetails,
         };
     }
 }

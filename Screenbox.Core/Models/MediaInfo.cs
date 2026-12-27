@@ -18,6 +18,8 @@ public sealed class MediaInfo
 
     public Uri? ArtworkUri { get; set; }
 
+    public MediaTechnicalDetails? TechnicalDetails { get; set; }
+
     public MediaInfo(MediaPlaybackType mediaType, string title = "", uint year = default, TimeSpan duration = default)
     {
         MediaType = mediaType;

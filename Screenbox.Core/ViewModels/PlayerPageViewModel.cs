@@ -111,6 +111,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     private readonly DispatcherQueueTimer _playPauseHoldTimer;
     private readonly IWindowService _windowService;
     private readonly PlayerSettingsContext _playerSettings;
+    private readonly PlaybackSettingsContext _playbackSettings;
     private readonly GeneralSettingsContext _generalSettings;
     private readonly IQueueService _queueService;
     private readonly ISourceMetadataService _sourceMetadataService;
@@ -124,7 +125,8 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     private double _playbackRateBeforeHold;
 
     public PlayerPageViewModel(IWindowService windowService,
-        PlayerSettingsContext playerSettings, GeneralSettingsContext generalSettings,
+        PlayerSettingsContext playerSettings, PlaybackSettingsContext playbackSettings,
+        GeneralSettingsContext generalSettings,
         IQueueService queueService,
         ISourceMetadataService sourceMetadataService,
         IPlaybackMetadataService playbackMetadataService,
@@ -134,6 +136,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     {
         _windowService = windowService;
         _playerSettings = playerSettings;
+        _playbackSettings = playbackSettings;
         _generalSettings = generalSettings;
         _queueService = queueService;
         _sourceMetadataService = sourceMetadataService;
@@ -588,21 +591,25 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
             PlayerVisibility != PlayerVisibilityState.Visible)
             return;
 
-        double delta = key switch
+        double targetRate = key switch
         {
-            VK_OEM_PERIOD => PlaybackRateStep,  // Shift + . (">")
-            VK_OEM_COMMA => -PlaybackRateStep,  // Shift + , ("<")
-            _ => 0.0,
+            VK_OEM_PERIOD => _playbackSettings.StepSpeedByPresets
+                ? PlaybackSpeedHelper.GetAdjacentPreset(MediaPlayer.PlaybackRate, _playbackSettings.GetPlaybackSpeedPresets(), increase: true)
+                : Math.Clamp(MediaPlayer.PlaybackRate + PlaybackRateStep, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed),
+            VK_OEM_COMMA => _playbackSettings.StepSpeedByPresets
+                ? PlaybackSpeedHelper.GetAdjacentPreset(MediaPlayer.PlaybackRate, _playbackSettings.GetPlaybackSpeedPresets(), increase: false)
+                : Math.Clamp(MediaPlayer.PlaybackRate - PlaybackRateStep, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed),
+            _ => -1.0,
         };
 
-        if (delta == 0.0)
+        if (targetRate < 0.0)
             return;
 
-        double newRate = Messenger.Send(new ChangePlaybackRateRequestMessage(
-            Math.Clamp(MediaPlayer.PlaybackRate + delta, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed)));
+        bool isRateUp = targetRate >= MediaPlayer.PlaybackRate;
+        double newRate = Messenger.Send(new ChangePlaybackRateRequestMessage(targetRate));
         Messenger.Send(
             new PlayerOsdUpdateMessage(
-                delta > 0 ? PlaybackCommandKind.RateUp : PlaybackCommandKind.RateDown,
+                isRateUp ? PlaybackCommandKind.RateUp : PlaybackCommandKind.RateDown,
                 value: newRate)
             .ShowBadge()
             .ShowMessage());

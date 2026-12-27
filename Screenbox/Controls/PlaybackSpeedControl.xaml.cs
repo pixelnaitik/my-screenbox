@@ -253,4 +253,7 @@ public sealed partial class PlaybackSpeedControl : UserControl
     }
 
     private string FormatPlaybackRate(double playbackRate) => PlaybackSpeedHelper.FormatSpeed(playbackRate);
+
+    private Visibility IsHighSpeedWarningVisible(double playbackRate) =>
+        playbackRate > 3.0 ? Visibility.Visible : Visibility.Collapsed;
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Screenbox.Core.Enums;
@@ -8,8 +9,8 @@ namespace Screenbox.Core.Services;
 /// <summary>
 /// Manages the application's SQLite database.
 /// Cache tables (<c>library_folders</c>, <c>media_records</c>, <c>playback_progress</c>, and <c>recent_entries</c>)
-/// are rebuildable, whereas <c>playlists</c> and <c>playlist_items</c> store durable user data preserved across
-/// schema upgrades and salvaged when recovering from database corruption.
+/// are rebuildable, whereas <c>playlists</c>, <c>playlist_items</c>, and <c>media_bookmarks</c> store durable user data
+/// preserved across schema upgrades and salvaged when recovering from database corruption.
 /// </summary>
 public interface IDatabaseService
 {
@@ -64,4 +65,13 @@ public interface IDatabaseService
 
     /// <summary>Clears all recent entries.</summary>
     Task ClearRecentEntriesAsync();
+
+    /// <summary>Loads all durable bookmarks for the specified media location ordered by timestamp.</summary>
+    Task<List<MediaBookmark>> GetBookmarksAsync(string location);
+
+    /// <summary>Inserts a new durable bookmark and returns the stored record with its assigned id.</summary>
+    Task<MediaBookmark> AddBookmarkAsync(string location, TimeSpan position, string label);
+
+    /// <summary>Deletes a durable bookmark by its id.</summary>
+    Task DeleteBookmarkAsync(long id);
 }

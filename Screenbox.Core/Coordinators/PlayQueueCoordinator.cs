@@ -177,12 +177,12 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
     /// </summary>
     public void Receive(SetQueueMessage message)
     {
-        // Note: we do not clone the playlist here so the sender retains control.
-        // TODO: Consider cloning to prevent external modifications to the loaded playlist.
-        var playNext = message.Value.CurrentItem;
+        // Defensively copy the incoming queue snapshot so external list mutations cannot corrupt active playback.
+        QueueSession clonedSession = new(message.Value);
+        var playNext = clonedSession.CurrentItem;
         bool shouldPlay = message.ShouldPlay && playNext is not null;
         bool hasPlayer = MediaPlayer is not null;
-        ApplyQueueSnapshot(message.Value, shouldPlay: shouldPlay && hasPlayer);
+        ApplyQueueSnapshot(clonedSession, shouldPlay: shouldPlay && hasPlayer);
         if (shouldPlay && !hasPlayer)
         {
             _delayPlay = () =>

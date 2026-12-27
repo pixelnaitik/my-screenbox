@@ -83,6 +83,11 @@ public sealed partial class PlaybackProgressTracker : ObservableRecipient, IPlay
         return _progressList.Find(x => x.Location == location)?.Position ?? TimeSpan.Zero;
     }
 
+    public IReadOnlyList<MediaPlaybackProgress> GetAllProgress()
+    {
+        return _progressList.Where(static x => x.Position > TimeSpan.Zero).ToList();
+    }
+
     public void RemovePosition(string location)
     {
         LastUpdated = DateTimeOffset.Now;

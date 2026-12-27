@@ -484,6 +484,17 @@
             VerticalAlignment="Bottom"
             Canvas.ZIndex="4" />
 
+        <controls:StatsForNerdsControl
+            x:Name="StatsForNerdsOverlay"
+            Grid.Row="1"
+            Grid.Column="0"
+            Margin="20,12"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Canvas.ZIndex="6"
+            ViewportElement="{x:Bind VideoView}"
+            Visibility="{x:Bind PlayerControls.PlaybackSession.IsStatsForNerdsVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
         <Border
             x:Name="PlayerControlsBackground"
             Grid.Row="2"
@@ -507,99 +518,104 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Canvas.ZIndex="4"
-            ColumnSpacing="28"
             FlowDirection="LeftToRight"
             Visibility="Collapsed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            <Grid
+                ColumnSpacing="28"
+                Visibility="{x:Bind InvertBoolToVisibility(ViewModel.IsOpening), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-            <Button
-                Grid.Column="0"
-                Width="48"
-                Height="48"
-                Padding="0"
-                AutomationProperties.Name="{x:Bind strings:Resources.RewindSeconds(5)}"
-                Command="{x:Bind PlayerControls.ViewModel.SkipBackward5SecondsCommand}"
-                CornerRadius="24"
-                Style="{StaticResource SubtleButtonStyle}"
-                ToolTipService.ToolTip="{x:Bind strings:Resources.RewindSeconds(5)}">
-                <Grid Width="28" Height="28">
-                    <Path
-                        Width="28"
-                        Height="28"
-                        Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
-                        Stroke="{ThemeResource TextFillColorPrimaryBrush}"
-                        StrokeEndLineCap="Round"
-                        StrokeLineJoin="Round"
-                        StrokeStartLineCap="Round"
-                        StrokeThickness="2" />
-                    <TextBlock
-                        Margin="0,2,0,0"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        FontSize="11"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                        IsTextScaleFactorEnabled="False"
-                        Text="5" />
-                </Grid>
-            </Button>
+                <Button
+                    Grid.Column="0"
+                    Width="48"
+                    Height="48"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.RewindSeconds(PlayerControls.ViewModel.RewindStep), Mode=OneWay}"
+                    Background="#59000000"
+                    Command="{x:Bind PlayerControls.ViewModel.SkipBackwardCommand}"
+                    CornerRadius="24"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.RewindSeconds(PlayerControls.ViewModel.RewindStep), Mode=OneWay}">
+                    <Grid Width="28" Height="28">
+                        <Path
+                            Width="28"
+                            Height="28"
+                            Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
+                            Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="2" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            IsTextScaleFactorEnabled="False"
+                            Text="{x:Bind PlayerControls.ViewModel.RewindStep, Mode=OneWay}" />
+                    </Grid>
+                </Button>
 
-            <Button
-                Grid.Column="1"
-                Width="56"
-                Height="56"
-                Padding="0"
-                AutomationProperties.Name="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}"
-                Command="{x:Bind PlayerControls.ViewModel.PlayPauseCommand}"
-                CornerRadius="28"
-                Style="{StaticResource AccentButtonStyle}"
-                ToolTipService.ToolTip="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}">
-                <FontIcon
-                    FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
-                    FontSize="20"
-                    Glyph="{x:Bind converters:GlyphConverter.ToPlayPauseSolidGlyph(ViewModel.IsPlaying), Mode=OneWay}" />
-            </Button>
+                <Button
+                    Grid.Column="1"
+                    Width="56"
+                    Height="56"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}"
+                    Command="{x:Bind PlayerControls.ViewModel.PlayPauseCommand}"
+                    CornerRadius="28"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}">
+                    <FontIcon
+                        FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                        FontSize="20"
+                        Glyph="{x:Bind converters:GlyphConverter.ToPlayPauseSolidGlyph(ViewModel.IsPlaying), Mode=OneWay}" />
+                </Button>
 
-            <Button
-                Grid.Column="2"
-                Width="48"
-                Height="48"
-                Padding="0"
-                AutomationProperties.Name="{x:Bind strings:Resources.FastForwardSeconds(5)}"
-                Command="{x:Bind PlayerControls.ViewModel.SkipForward5SecondsCommand}"
-                CornerRadius="24"
-                Style="{StaticResource SubtleButtonStyle}"
-                ToolTipService.ToolTip="{x:Bind strings:Resources.FastForwardSeconds(5)}">
-                <Grid Width="28" Height="28">
-                    <Path
-                        Width="28"
-                        Height="28"
-                        Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
-                        RenderTransformOrigin="0.5,0.5"
-                        Stroke="{ThemeResource TextFillColorPrimaryBrush}"
-                        StrokeEndLineCap="Round"
-                        StrokeLineJoin="Round"
-                        StrokeStartLineCap="Round"
-                        StrokeThickness="2">
-                        <Path.RenderTransform>
-                            <ScaleTransform ScaleX="-1" />
-                        </Path.RenderTransform>
-                    </Path>
-                    <TextBlock
-                        Margin="0,2,0,0"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        FontSize="11"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                        IsTextScaleFactorEnabled="False"
-                        Text="5" />
-                </Grid>
-            </Button>
+                <Button
+                    Grid.Column="2"
+                    Width="48"
+                    Height="48"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.FastForwardSeconds(PlayerControls.ViewModel.FastForwardStep), Mode=OneWay}"
+                    Background="#59000000"
+                    Command="{x:Bind PlayerControls.ViewModel.SkipForwardCommand}"
+                    CornerRadius="24"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.FastForwardSeconds(PlayerControls.ViewModel.FastForwardStep), Mode=OneWay}">
+                    <Grid Width="28" Height="28">
+                        <Path
+                            Width="28"
+                            Height="28"
+                            Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
+                            RenderTransformOrigin="0.5,0.5"
+                            Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="2">
+                            <Path.RenderTransform>
+                                <ScaleTransform ScaleX="-1" />
+                            </Path.RenderTransform>
+                        </Path>
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            IsTextScaleFactorEnabled="False"
+                            Text="{x:Bind PlayerControls.ViewModel.FastForwardStep, Mode=OneWay}" />
+                    </Grid>
+                </Button>
+            </Grid>
         </Grid>
 
         <sbuc:TitleBar
@@ -721,7 +737,8 @@
                     Padding="0"
                     AutomationProperties.Name="{x:Bind strings:Resources.VisualizerOptionsToolTip}"
                     Style="{StaticResource SubtleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind strings:Resources.VisualizerOptionsToolTip}">
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.VisualizerOptionsToolTip}"
+                    Visibility="{x:Bind GetLivelyOptionsVisibility(ViewModel.PlayerVisibility, ViewModel.ViewMode, ViewModel.AudioOnly), Mode=OneWay}">
                     <FontIcon
                         x:Name="LivelyOptionsButtonIcon"
                         FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"

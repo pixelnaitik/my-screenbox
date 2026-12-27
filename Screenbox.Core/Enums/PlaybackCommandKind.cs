@@ -29,4 +29,10 @@ public enum PlaybackCommandKind
     SubtitleOff,
     VideoTransform,
     VideoSettingsReset,
+    FrameCopied,
+    LoopPointA,
+    LoopPointB,
+    LoopCleared,
+    BookmarkAdded,
+    VideoAdjustmentsReset,
 }

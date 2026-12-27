@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Screenbox.Core.Events;
+using Screenbox.Core.Models;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Media.Core;
@@ -34,6 +36,7 @@ public interface IMediaPlayer
     bool IsMuted { get; set; }
     bool IsLoopingEnabled { get; set; }
     DeviceInformation? AudioDevice { get; set; }
+    string? AudioDeviceId { get; set; }
     MediaPlaybackState PlaybackState { get; }
     double BufferingProgress { get; }
     uint NaturalVideoHeight { get; }
@@ -57,4 +60,9 @@ public interface IMediaPlayer
     bool NextChapter();
     bool PreviousChapter();
     bool TryTakeSnapshot(string destinationFolderPath, uint width = 0, uint height = 0);
+    IReadOnlyList<AudioOutputDeviceInfo> GetAudioOutputDevices();
+    IReadOnlyList<EqualizerPresetInfo> GetEqualizerPresets();
+    void SetEqualizer(bool enabled, float preAmp, IReadOnlyList<float> bands);
+    void SetVideoAdjustments(VideoAdjustments adjustments);
+    PlaybackStatsSnapshot? GetPlaybackStats();
 }

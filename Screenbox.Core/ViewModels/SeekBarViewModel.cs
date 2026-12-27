@@ -32,6 +32,8 @@ public sealed partial class SeekBarViewModel :
     IRecipient<PlayerControlsVisibilityChangedMessage>,
     IRecipient<QueueCurrentItemChangedMessage>,
     IRecipient<PropertyChangedMessage<PlayerVisibilityState>>,
+    IRecipient<PropertyChangedMessage<WindowViewMode>>,
+    IRecipient<SettingChangedMessage<PlaybackSettingsContext, bool>>,
     IRecipient<PropertyChangedMessage<IMediaPlayer?>>
 {
     [ObservableProperty] public partial double Length { get; set; }
@@ -47,6 +49,10 @@ public sealed partial class SeekBarViewModel :
     [ObservableProperty] public partial bool ShouldShowPreview { get; set; }
 
     [ObservableProperty] public partial bool HasVideoPreview { get; set; }
+
+    [ObservableProperty] public partial bool IsFramePreviewEnabled { get; set; }
+
+    [ObservableProperty] public partial bool IsCompactMode { get; set; }
 
     [ObservableProperty] public partial uint PreviewVideoWidth { get; set; }
 
@@ -101,6 +107,7 @@ public sealed partial class SeekBarViewModel :
         _originalPositionTimer.IsRepeating = false;
         ShouldShowPreview = true;
         ShouldHandleKeyDown = true;
+        IsFramePreviewEnabled = _playbackSettings.EnableTimelinePreview;
 
         if (MediaPlayer != null)
         {
@@ -113,6 +120,8 @@ public sealed partial class SeekBarViewModel :
         Messenger.Register<PlayerControlsVisibilityChangedMessage>(this);
         Messenger.Register<QueueCurrentItemChangedMessage>(this);
         Messenger.Register<PropertyChangedMessage<PlayerVisibilityState>>(this);
+        Messenger.Register<PropertyChangedMessage<WindowViewMode>>(this);
+        Messenger.Register<SettingChangedMessage<PlaybackSettingsContext, bool>>(this);
         Messenger.Register<PropertyChangedMessage<IMediaPlayer?>>(this);
     }
 
@@ -129,6 +138,26 @@ public sealed partial class SeekBarViewModel :
     public void Receive(PropertyChangedMessage<PlayerVisibilityState> message)
     {
         ShouldHandleKeyDown = message.NewValue != PlayerVisibilityState.Visible;
+    }
+
+    public void Receive(PropertyChangedMessage<WindowViewMode> message)
+    {
+        if (message.Sender is not WindowContext) return;
+        _dispatcherQueue.TryExecuteOrEnqueue(() => IsCompactMode = message.NewValue == WindowViewMode.Compact);
+    }
+
+    public void Receive(SettingChangedMessage<PlaybackSettingsContext, bool> message)
+    {
+        if (message.PropertyName != nameof(PlaybackSettingsContext.EnableTimelinePreview))
+        {
+            return;
+        }
+
+        _dispatcherQueue.TryExecuteOrEnqueue(() =>
+        {
+            IsFramePreviewEnabled = message.NewValue;
+            UpdateHasVideoPreview();
+        });
     }
 
     public void Receive(PlayerControlsVisibilityChangedMessage message)
@@ -201,6 +230,7 @@ public sealed partial class SeekBarViewModel :
         TimeSpan position,
         uint maxWidth = TimelinePreviewHelper.DefaultMaxWidth,
         uint maxHeight = TimelinePreviewHelper.DefaultMaxHeight,
+        bool exactFrame = false,
         CancellationToken cancellationToken = default)
     {
         if (!HasVideoPreview)
@@ -208,7 +238,7 @@ public sealed partial class SeekBarViewModel :
             return Task.FromResult<IRandomAccessStream?>(null);
         }
 
-        return _videoFramePreviewService.GetFrameStreamAsync(position, maxWidth, maxHeight, cancellationToken);
+        return _videoFramePreviewService.GetFrameStreamAsync(position, maxWidth, maxHeight, exactFrame, cancellationToken);
     }
 
     /// <summary>
@@ -394,6 +424,18 @@ public sealed partial class SeekBarViewModel :
         player.CanSeekChanged -= OnCanSeekChanged;
     }
 
+    private void UpdateHasVideoPreview()
+    {
+        IMediaPlayer? player = MediaPlayer;
+        HasVideoPreview = IsFramePreviewEnabled &&
+                          player is not null &&
+                          player.NaturalVideoWidth > 0 &&
+                          player.NaturalVideoHeight > 0 &&
+                          player.PlaybackItem?.Source is IFileMediaSource &&
+                          player.NaturalDuration > TimeSpan.Zero &&
+                          player.CanSeek;
+    }
+
     private void SyncPreviewStateFromPlayer(IMediaPlayer player, bool sourceChanged)
     {
         IMediaSource? source = player.PlaybackItem?.Source;
@@ -425,7 +467,7 @@ public sealed partial class SeekBarViewModel :
             IsSeekable = player.CanSeek;
             PreviewVideoWidth = width;
             PreviewVideoHeight = height;
-            HasVideoPreview = width > 0 && height > 0 && source is IFileMediaSource && duration > TimeSpan.Zero && player.CanSeek;
+            UpdateHasVideoPreview();
         });
     }
 
@@ -440,11 +482,7 @@ public sealed partial class SeekBarViewModel :
         _dispatcherQueue.TryEnqueue(() =>
         {
             IsSeekable = sender.CanSeek;
-            HasVideoPreview = sender.NaturalVideoWidth > 0 &&
-                              sender.NaturalVideoHeight > 0 &&
-                              sender.PlaybackItem?.Source is IFileMediaSource &&
-                              sender.NaturalDuration > TimeSpan.Zero &&
-                              sender.CanSeek;
+            UpdateHasVideoPreview();
         });
     }
 
@@ -491,14 +529,10 @@ public sealed partial class SeekBarViewModel :
                 Time = 0;
                 CurrentChapterCue = null;
                 Chapters = [];
-                HasVideoPreview = sender.NaturalVideoWidth > 0 &&
-                                  sender.NaturalVideoHeight > 0 &&
-                                  sender.PlaybackItem.Source is IFileMediaSource &&
-                                  sender.NaturalDuration > TimeSpan.Zero &&
-                                  sender.CanSeek;
                 PreviewVideoWidth = sender.NaturalVideoWidth;
                 PreviewVideoHeight = sender.NaturalVideoHeight;
                 PreviewMediaVersion++;
+                UpdateHasVideoPreview();
             });
         }
     }
@@ -548,11 +582,7 @@ public sealed partial class SeekBarViewModel :
             IsSeekable = sender.CanSeek;
             PreviewVideoWidth = sender.NaturalVideoWidth;
             PreviewVideoHeight = sender.NaturalVideoHeight;
-            HasVideoPreview = sender.NaturalVideoWidth > 0 &&
-                              sender.NaturalVideoHeight > 0 &&
-                              sender.PlaybackItem?.Source is IFileMediaSource &&
-                              sender.NaturalDuration > TimeSpan.Zero &&
-                              sender.CanSeek;
+            UpdateHasVideoPreview();
             UpdateChapters(sender.PlaybackItem?.Chapters);
         });
     }

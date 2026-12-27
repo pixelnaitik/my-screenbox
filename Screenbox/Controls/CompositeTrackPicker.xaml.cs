@@ -6,6 +6,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Screenbox.Core.Enums;
 using Screenbox.Core.Helpers;
+using Screenbox.Core.Models;
 using Screenbox.Core.ViewModels;
 using Windows.System;
 using Windows.UI.Xaml;
@@ -44,6 +45,11 @@ public sealed partial class CompositeTrackPicker : UserControl
 
     internal PlaybackSessionViewModel PlaybackSession { get; }
 
+    private IReadOnlyList<AudioOutputDeviceInfo>? _renderedAudioDevices;
+    private bool _isSyncingAudioDevices;
+    private bool _isUpdatingAudioDeviceFromControl;
+    private bool _pendingAudioDeviceRebuild;
+
     public CompositeTrackPicker()
     {
         this.InitializeComponent();
@@ -51,6 +57,8 @@ public sealed partial class CompositeTrackPicker : UserControl
         PlaybackSession = Ioc.Default.GetRequiredService<PlaybackSessionViewModel>();
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        PlaybackSession.PropertyChanged += PlaybackSession_PropertyChanged;
+        RefreshAudioDeviceComboBox();
 
         string timingOffset = Strings.Resources.TimingOffset.ToLowerInvariant();
         string decreaseTimingOffsetToolTip = Strings.Resources.DecreaseValue(timingOffset);
@@ -75,8 +83,133 @@ public sealed partial class CompositeTrackPicker : UserControl
             case nameof(CompositeTrackPickerViewModel.VideoTracks):
                 RebuildVideoDisplayList();
                 break;
+            case nameof(CompositeTrackPickerViewModel.DisplayMode) when ViewModel.DisplayMode == TrackPickerDisplayMode.Audio:
+                PlaybackSession.RefreshAudioOutputDevices();
+                break;
         }
     }
+
+    private void PlaybackSession_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_isUpdatingAudioDeviceFromControl)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(PlaybackSessionViewModel.AudioOutputDevices))
+        {
+            SyncAudioDeviceItemsIfNeeded();
+            SyncAudioDeviceSelection();
+        }
+        else if (e.PropertyName == nameof(PlaybackSessionViewModel.SelectedAudioDeviceId))
+        {
+            SyncAudioDeviceSelection();
+        }
+    }
+
+    private void RefreshAudioDeviceComboBox()
+    {
+        SyncAudioDeviceItemsIfNeeded();
+        SyncAudioDeviceSelection();
+    }
+
+    private void SyncAudioDeviceItemsIfNeeded()
+    {
+        IReadOnlyList<AudioOutputDeviceInfo> devices = PlaybackSession.AudioOutputDevices;
+        if (ReferenceEquals(_renderedAudioDevices, devices) && AudioDeviceComboBox.Items.Count == devices.Count + 1)
+        {
+            return;
+        }
+
+        if (AudioDeviceComboBox.IsDropDownOpen || _isUpdatingAudioDeviceFromControl)
+        {
+            _pendingAudioDeviceRebuild = true;
+            return;
+        }
+
+        _pendingAudioDeviceRebuild = false;
+        _isSyncingAudioDevices = true;
+        try
+        {
+            AudioDeviceComboBox.Items.Clear();
+            AudioDeviceComboBox.Items.Add(new ComboBoxItem
+            {
+                Content = Strings.Resources.SystemDefaultDevice,
+                Tag = string.Empty,
+            });
+
+            for (int i = 0; i < devices.Count; i++)
+            {
+                AudioOutputDeviceInfo device = devices[i];
+                AudioDeviceComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = device.Name,
+                    Tag = device.Id,
+                });
+            }
+
+            _renderedAudioDevices = devices;
+        }
+        finally
+        {
+            _isSyncingAudioDevices = false;
+        }
+    }
+
+    private void SyncAudioDeviceSelection()
+    {
+        _isSyncingAudioDevices = true;
+        try
+        {
+            int selectedIndex = 0;
+            IReadOnlyList<AudioOutputDeviceInfo> devices = PlaybackSession.AudioOutputDevices;
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (string.Equals(devices[i].Id, PlaybackSession.SelectedAudioDeviceId, StringComparison.Ordinal))
+                {
+                    selectedIndex = i + 1;
+                    break;
+                }
+            }
+
+            if (selectedIndex < AudioDeviceComboBox.Items.Count && AudioDeviceComboBox.SelectedIndex != selectedIndex)
+            {
+                AudioDeviceComboBox.SelectedIndex = selectedIndex;
+            }
+        }
+        finally
+        {
+            _isSyncingAudioDevices = false;
+        }
+    }
+
+    private void AudioDeviceComboBox_OnDropDownClosed(object? sender, object e)
+    {
+        if (_pendingAudioDeviceRebuild)
+        {
+            RefreshAudioDeviceComboBox();
+        }
+    }
+
+    private void AudioDeviceComboBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingAudioDevices || AudioDeviceComboBox.SelectedItem is not ComboBoxItem { Tag: string deviceId })
+        {
+            return;
+        }
+
+        _isUpdatingAudioDeviceFromControl = true;
+        try
+        {
+            PlaybackSession.SelectedAudioDeviceId = deviceId;
+        }
+        finally
+        {
+            _isUpdatingAudioDeviceFromControl = false;
+        }
+    }
+
+    private string FormatSubtitleScale(double scale) => $"{scale * 100:0}%";
 
     private void AddSubtitleListViewFooterItem_OnTapped(object sender, TappedRoutedEventArgs e)
     {

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using Screenbox.Core.Models;
 
 namespace Screenbox.Core.Services;
 
@@ -28,6 +30,11 @@ public interface IPlaybackProgressTracker
     /// Returns the last recorded position for the given media location, or <see cref="TimeSpan.Zero"/> if none.
     /// </summary>
     TimeSpan GetPosition(string location);
+
+    /// <summary>
+    /// Returns a snapshot of all recorded playback progress entries with position greater than zero.
+    /// </summary>
+    IReadOnlyList<MediaPlaybackProgress> GetAllProgress();
 
     /// <summary>
     /// Removes the recorded position for the given media location.

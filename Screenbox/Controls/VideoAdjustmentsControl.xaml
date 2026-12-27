@@ -1,0 +1,125 @@
+<UserControl
+    x:Class="Screenbox.Controls.VideoAdjustmentsControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:strings="using:Screenbox.Strings"
+    d:DesignHeight="310"
+    d:DesignWidth="300"
+    mc:Ignorable="d">
+
+    <StackPanel Padding="12" Spacing="10">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Text="{x:Bind strings:Resources.VideoAdjustments}" />
+            <Button
+                Grid.Column="1"
+                Command="{x:Bind PlaybackSession.ResetVideoAdjustmentsCommand}"
+                Content="{x:Bind strings:Resources.Reset}"
+                Style="{StaticResource SubtleButtonStyle}" />
+        </Grid>
+
+        <!--  Brightness  -->
+        <StackPanel Spacing="2">
+            <Grid>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind strings:Resources.Brightness}" />
+                <TextBlock
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind FormatPercent(PlaybackSession.VideoBrightness), Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+            </Grid>
+            <Slider
+                AutomationProperties.Name="{x:Bind strings:Resources.Brightness}"
+                IsThumbToolTipEnabled="False"
+                Maximum="2"
+                Minimum="0"
+                StepFrequency="0.05"
+                Value="{x:Bind PlaybackSession.VideoBrightness, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!--  Contrast  -->
+        <StackPanel Spacing="2">
+            <Grid>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind strings:Resources.Contrast}" />
+                <TextBlock
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind FormatPercent(PlaybackSession.VideoContrast), Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+            </Grid>
+            <Slider
+                AutomationProperties.Name="{x:Bind strings:Resources.Contrast}"
+                IsThumbToolTipEnabled="False"
+                Maximum="2"
+                Minimum="0"
+                StepFrequency="0.05"
+                Value="{x:Bind PlaybackSession.VideoContrast, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!--  Saturation  -->
+        <StackPanel Spacing="2">
+            <Grid>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind strings:Resources.Saturation}" />
+                <TextBlock
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind FormatPercent(PlaybackSession.VideoSaturation), Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+            </Grid>
+            <Slider
+                AutomationProperties.Name="{x:Bind strings:Resources.Saturation}"
+                IsThumbToolTipEnabled="False"
+                Maximum="3"
+                Minimum="0"
+                StepFrequency="0.05"
+                Value="{x:Bind PlaybackSession.VideoSaturation, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!--  Hue  -->
+        <StackPanel Spacing="2">
+            <Grid>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind strings:Resources.Hue}" />
+                <TextBlock
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind FormatDegrees(PlaybackSession.VideoHue), Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+            </Grid>
+            <Slider
+                AutomationProperties.Name="{x:Bind strings:Resources.Hue}"
+                IsThumbToolTipEnabled="False"
+                Maximum="180"
+                Minimum="-180"
+                StepFrequency="1"
+                Value="{x:Bind PlaybackSession.VideoHue, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!--  Gamma  -->
+        <StackPanel Spacing="2">
+            <Grid>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind strings:Resources.Gamma}" />
+                <TextBlock
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind FormatDecimal(PlaybackSession.VideoGamma), Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+            </Grid>
+            <Slider
+                AutomationProperties.Name="{x:Bind strings:Resources.Gamma}"
+                IsThumbToolTipEnabled="False"
+                Maximum="3"
+                Minimum="0.2"
+                StepFrequency="0.05"
+                Value="{x:Bind PlaybackSession.VideoGamma, Mode=TwoWay}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -10,21 +10,29 @@ public class TimelinePreviewHelperTests
     {
         await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromSeconds(45))).IsEqualTo(TimeSpan.FromSeconds(1));
         await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromMinutes(8))).IsEqualTo(TimeSpan.FromSeconds(2));
-        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromMinutes(25))).IsEqualTo(TimeSpan.FromSeconds(5));
-        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromMinutes(90))).IsEqualTo(TimeSpan.FromSeconds(10));
-        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromHours(5))).IsEqualTo(TimeSpan.FromSeconds(15));
+        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromMinutes(25))).IsEqualTo(TimeSpan.FromSeconds(3));
+        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromMinutes(90))).IsEqualTo(TimeSpan.FromSeconds(5));
+        await Assert.That(TimelinePreviewHelper.ComputeBucketInterval(TimeSpan.FromHours(5))).IsEqualTo(TimeSpan.FromSeconds(5));
     }
 
     [Test]
-    public async Task QuantizePosition_GroupsNearbyTimestampsAndClampsEnd()
+    public async Task QuantizePosition_FloorsWithinBucketNeverAheadAndClampsEnd()
     {
-        var duration = TimeSpan.FromMinutes(20);
-        var q1 = TimelinePreviewHelper.QuantizePosition(TimeSpan.FromSeconds(634), duration);
-        var q2 = TimelinePreviewHelper.QuantizePosition(TimeSpan.FromSeconds(636), duration);
+        var duration = TimeSpan.FromMinutes(20); // 2 s bucket
+        var q1 = TimelinePreviewHelper.QuantizePosition(TimeSpan.FromSeconds(634.2), duration);
+        var q2 = TimelinePreviewHelper.QuantizePosition(TimeSpan.FromSeconds(635.9), duration);
         var qEnd = TimelinePreviewHelper.QuantizePosition(TimeSpan.FromMinutes(25), duration);
 
         await Assert.That(q1.BucketIndex).IsEqualTo(q2.BucketIndex);
-        await Assert.That(qEnd.BucketTime).IsEqualTo(duration - TimeSpan.FromMilliseconds(100));
+        await Assert.That(q2.BucketTime).IsLessThanOrEqualTo(TimeSpan.FromSeconds(635.9));
+        await Assert.That(qEnd.BucketTime).IsLessThanOrEqualTo(duration - TimeSpan.FromMilliseconds(100));
+
+        // Regression for long movie (2:14:46): hovering 1:03:52 must never round ahead to 1:04:00.
+        var movieDuration = new TimeSpan(2, 14, 46);
+        var hoverTime = new TimeSpan(1, 3, 52);
+        var movieQuantized = TimelinePreviewHelper.QuantizePosition(hoverTime, movieDuration);
+        await Assert.That(movieQuantized.BucketTime).IsEqualTo(new TimeSpan(1, 3, 50));
+        await Assert.That(movieQuantized.BucketTime).IsLessThanOrEqualTo(hoverTime);
     }
 
     [Test]
@@ -66,5 +74,33 @@ public class TimelinePreviewHelperTests
         await Assert.That(TimelinePreviewHelper.ComputeNormalizedPosition(-10, 200, 0)).IsEqualTo(0);
         await Assert.That(TimelinePreviewHelper.ComputeNormalizedPosition(250, 200, 0)).IsEqualTo(1);
         await Assert.That(TimelinePreviewHelper.ComputeNormalizedPosition(100, 200, 16)).IsEqualTo(0.5);
+    }
+
+    [Test]
+    public async Task ComputeDiskCacheKey_IsStableAndChangesWithMetadata()
+    {
+        string key1 = TimelinePreviewHelper.ComputeDiskCacheKey(@"C:\videos\a.mp4", 1024, 123456);
+        string key2 = TimelinePreviewHelper.ComputeDiskCacheKey(@"C:\VIDEOS\A.MP4", 1024, 123456);
+        string keyDiffSize = TimelinePreviewHelper.ComputeDiskCacheKey(@"C:\videos\a.mp4", 2048, 123456);
+
+        await Assert.That(key1).IsNotEmpty();
+        await Assert.That(key1).IsEqualTo(key2);
+        await Assert.That(key1).IsNotEqualTo(keyDiffSize);
+    }
+
+    [Test]
+    public async Task FindChapterTitle_ResolvesMatchingChapterAtPosition()
+    {
+        Windows.Media.Core.ChapterCue[] chapters =
+        [
+            new() { Title = "Intro", StartTime = TimeSpan.Zero },
+            new() { Title = "Act 1", StartTime = TimeSpan.FromMinutes(2) },
+            new() { Title = "Credits", StartTime = TimeSpan.FromMinutes(10) },
+        ];
+
+        await Assert.That(TimelinePreviewHelper.FindChapterTitle(chapters, TimeSpan.FromSeconds(30))).IsEqualTo("Intro");
+        await Assert.That(TimelinePreviewHelper.FindChapterTitle(chapters, TimeSpan.FromMinutes(5))).IsEqualTo("Act 1");
+        await Assert.That(TimelinePreviewHelper.FindChapterTitle(chapters, TimeSpan.FromMinutes(12))).IsEqualTo("Credits");
+        await Assert.That(TimelinePreviewHelper.FindChapterTitle(Array.Empty<Windows.Media.Core.ChapterCue>(), TimeSpan.FromMinutes(1))).IsNull();
     }
 }

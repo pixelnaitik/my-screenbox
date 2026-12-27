@@ -12,7 +12,7 @@ namespace Screenbox.Core.Services;
 
 public sealed partial class DatabaseService
 {
-    private const int CurrentDurableSchemaVersion = 1;
+    private const int CurrentDurableSchemaVersion = 2;
     private const int SqliteCorruptErrorCode = 11;
     private const int SqliteNotADbErrorCode = 26;
     private const string CorruptBackupSuffix = ".corrupt";
@@ -100,6 +100,7 @@ public sealed partial class DatabaseService
     private async Task RecoverCorruptDatabaseAsync(string dbPath, string connectionString)
     {
         List<PlaylistRecordDto> salvagedPlaylists = TrySalvagePlaylists(dbPath);
+        List<MediaBookmark> salvagedBookmarks = TrySalvageBookmarks(dbPath);
         QuarantineCorruptDatabase(dbPath);
 
         using var connection = new SqliteConnection(connectionString);
@@ -115,6 +116,8 @@ public sealed partial class DatabaseService
         ExecuteNonQuery(connection, CreateRecentEntriesSql);
         ExecuteNonQuery(connection, CreatePlaylistsSql);
         ExecuteNonQuery(connection, CreatePlaylistItemsSql);
+        ExecuteNonQuery(connection, CreateMediaBookmarksSql);
+        ExecuteNonQuery(connection, CreateMediaBookmarksIndexSql);
         ExecuteNonQuery(connection, $"PRAGMA user_version = {CurrentDurableSchemaVersion};");
 
         if (salvagedPlaylists.Count > 0)
@@ -126,6 +129,12 @@ public sealed partial class DatabaseService
         else
         {
             migrationComplete = await TryImportLegacyPlaylistsAsync(connection);
+        }
+
+        if (salvagedBookmarks.Count > 0)
+        {
+            RestoreBookmarks(connection, salvagedBookmarks);
+            _logger.LogInformation("Restored {BookmarkCount} salvaged bookmarks after database recovery.", salvagedBookmarks.Count);
         }
 
         transaction.Commit();
@@ -162,6 +171,8 @@ public sealed partial class DatabaseService
     {
         ExecuteNonQuery(connection, CreatePlaylistsSql);
         ExecuteNonQuery(connection, CreatePlaylistItemsSql);
+        ExecuteNonQuery(connection, CreateMediaBookmarksSql);
+        ExecuteNonQuery(connection, CreateMediaBookmarksIndexSql);
 
         int currentVersion = ReadUserVersion(connection);
         if (currentVersion < CurrentDurableSchemaVersion)
@@ -321,6 +332,85 @@ public sealed partial class DatabaseService
         }
 
         return playlists;
+    }
+
+    private List<MediaBookmark> TrySalvageBookmarks(string dbPath)
+    {
+        var bookmarks = new List<MediaBookmark>();
+        if (!File.Exists(dbPath))
+        {
+            return bookmarks;
+        }
+
+        string salvageConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString();
+
+        try
+        {
+            using var connection = new SqliteConnection(salvageConnectionString);
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT id, location, position_ticks, label, created_at FROM media_bookmarks;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                try
+                {
+                    if (reader.IsDBNull(1) || reader.IsDBNull(2))
+                    {
+                        continue;
+                    }
+
+                    string location = reader.GetString(1);
+                    if (string.IsNullOrWhiteSpace(location))
+                    {
+                        continue;
+                    }
+
+                    long id = TryReadInt64OrDefault(reader, 0, 0);
+                    TimeSpan position = TimeSpan.FromTicks(Math.Max(0, reader.GetInt64(2)));
+                    string label = TryReadString(reader, 3) ?? string.Empty;
+                    long createdUnix = TryReadInt64OrDefault(reader, 4, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                    bookmarks.Add(new MediaBookmark(id, location, position, label, DateTimeOffset.FromUnixTimeSeconds(createdUnix)));
+                }
+                catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentOutOfRangeException)
+                {
+                    _logger.LogWarning(ex, "Skipped damaged bookmark row during salvage.");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException)
+        {
+            _logger.LogWarning(ex, "Failed to salvage bookmarks from corrupt database.");
+        }
+
+        return bookmarks;
+    }
+
+    private static void RestoreBookmarks(SqliteConnection connection, IReadOnlyList<MediaBookmark> bookmarks)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO media_bookmarks (location, position_ticks, label, created_at)
+            VALUES ($location, $position_ticks, $label, $created_at);
+            """;
+        var locParam = cmd.Parameters.Add("$location", SqliteType.Text);
+        var posParam = cmd.Parameters.Add("$position_ticks", SqliteType.Integer);
+        var labelParam = cmd.Parameters.Add("$label", SqliteType.Text);
+        var createdParam = cmd.Parameters.Add("$created_at", SqliteType.Integer);
+
+        foreach (MediaBookmark bookmark in bookmarks)
+        {
+            locParam.Value = bookmark.Location;
+            posParam.Value = bookmark.Position.Ticks;
+            labelParam.Value = bookmark.Label;
+            createdParam.Value = bookmark.CreatedAt.ToUnixTimeSeconds();
+            cmd.ExecuteNonQuery();
+        }
     }
 
     private static string? TryReadString(SqliteDataReader reader, int ordinal)
@@ -693,5 +783,20 @@ public sealed partial class DatabaseService
             path        TEXT    NOT NULL,
             sort_order  INTEGER NOT NULL
         );
+        """;
+
+    private const string CreateMediaBookmarksSql = """
+        CREATE TABLE IF NOT EXISTS media_bookmarks (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            location       TEXT    NOT NULL,
+            position_ticks INTEGER NOT NULL,
+            label          TEXT    NOT NULL,
+            created_at     INTEGER NOT NULL
+        );
+        """;
+
+    private const string CreateMediaBookmarksIndexSql = """
+        CREATE INDEX IF NOT EXISTS idx_media_bookmarks_location
+        ON media_bookmarks(location);
         """;
 }

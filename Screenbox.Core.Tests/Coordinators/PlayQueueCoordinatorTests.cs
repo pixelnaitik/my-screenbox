@@ -49,6 +49,7 @@ public sealed partial class PlayQueueCoordinatorTests
         public Windows.Foundation.IAsyncOperation<StorageFolder> GetFrameCaptureFolderAsync(string token) => throw new NotSupportedException();
         public string SetFrameCaptureFolder(StorageFolder folder, string? previousToken = null) => throw new NotSupportedException();
         public Task<StorageFile> SaveSnapshotAsync(IMediaPlayer mediaPlayer, string frameCaptureFolderToken) => throw new NotSupportedException();
+        public Task CopySnapshotToClipboardAsync(IMediaPlayer mediaPlayer) => Task.CompletedTask;
         public Task<StorageFile?> TryGetFileFromPathAsync(string path) => Task.FromResult<StorageFile?>(null);
         public Task<StorageFolder?> TryGetFolderFromPathAsync(string path) => Task.FromResult<StorageFolder?>(null);
         public Task<StorageFile?> TryGetFileFromTokenAsync(string? token) => Task.FromResult<StorageFile?>(null);
@@ -761,5 +762,23 @@ public sealed partial class PlayQueueCoordinatorTests
         {
             await controller.ShutdownQueueAsync();
         }
+    }
+
+    [Test]
+    public async Task SetQueueMessage_DefensivelyClonesIncomingQueueSession()
+    {
+        var (coordinator, context, _, smtc, messenger) = CreatePlayQueueCoordinator();
+        using var smtcScope = smtc;
+
+        var track1 = CreateDummyMedia("track1");
+        var track2 = CreateDummyMedia("track2");
+        var incoming = new QueueSession(track1);
+
+        messenger.Send(new SetQueueMessage(incoming, shouldPlay: false));
+        incoming.Items.Add(new QueueItemViewModel(track2));
+
+        await Assert.That(context.Items.Count).IsEqualTo(1);
+        await Assert.That(context.Items[0].Media).IsSameReferenceAs(track1);
+        GC.KeepAlive(coordinator);
     }
 }

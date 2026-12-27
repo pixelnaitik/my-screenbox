@@ -49,6 +49,9 @@ public sealed class RecentMediaCoordinatorTests
         public Task<PlaylistRecordDto?> LoadPlaylistAsync(string id) => Task.FromResult<PlaylistRecordDto?>(null);
         public Task<List<PlaylistRecordDto>> ListPlaylistsAsync() => Task.FromResult(new List<PlaylistRecordDto>());
         public Task DeletePlaylistAsync(string id) => Task.CompletedTask;
+        public Task<List<MediaBookmark>> GetBookmarksAsync(string location) => Task.FromResult(new List<MediaBookmark>());
+        public Task<MediaBookmark> AddBookmarkAsync(string location, TimeSpan position, string label) => Task.FromResult(new MediaBookmark(1, location, position, label, DateTimeOffset.UtcNow));
+        public Task DeleteBookmarkAsync(long id) => Task.CompletedTask;
 
         public Task<List<RecentEntryDto>> LoadRecentEntriesAsync(int maxEntries = 100)
         {

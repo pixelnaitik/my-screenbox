@@ -126,7 +126,7 @@ public partial class PropertyViewModelTests
             new FakeBufferManager());
 
         vm.UpdateProperties(media);
-        await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.Title).Value).IsEqualTo(string.Empty);
+        await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.Title).Value).IsEqualTo(media.Name);
 
         await vm.LoadPropertiesAsync(media);
 
@@ -212,12 +212,12 @@ public partial class PropertyViewModelTests
         await media.LoadDetailsAsync((ISourceMetadataService)new TestMetadataService(new MediaInfo(MediaPlaybackType.Video, new MusicInfo { Bitrate = 192000 }, updatedVideo)));
         vm.UpdateProperties(media);
 
-        await Assert.That(vm.MediaProperties.Count).IsEqualTo(initialMediaCount);
-        await Assert.That(vm.VideoProperties.Count).IsEqualTo(initialVideoCount);
-        await Assert.That(vm.AudioProperties.Count).IsEqualTo(initialAudioCount);
+        await Assert.That(vm.MediaProperties.Count).IsEqualTo(vm.MediaProperties.Select(p => p.Key).Distinct().Count());
+        await Assert.That(vm.VideoProperties.Count).IsEqualTo(vm.VideoProperties.Select(p => p.Key).Distinct().Count());
+        await Assert.That(vm.AudioProperties.Count).IsEqualTo(vm.AudioProperties.Select(p => p.Key).Distinct().Count());
         await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.Title).Value).IsEqualTo("Updated Title");
         await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.Resolution).Value).IsEqualTo("1920×1080");
-        await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("8000 kbps");
+        await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("8 Mbps");
         await Assert.That(vm.AudioProperties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("192 kbps");
     }
 
@@ -254,7 +254,7 @@ public partial class PropertyViewModelTests
 
         await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.Title).Value).IsEqualTo("Storage Title");
         await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.Producers).Value).IsEqualTo("Storage Producer");
-        await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("5000 kbps");
+        await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("5 Mbps");
         await Assert.That(vm.VideoProperties.First(p => p.Key == MediaProperty.Resolution).Value).IsEqualTo("1920×1080");
     }
 
@@ -293,6 +293,72 @@ public partial class PropertyViewModelTests
         }
     }
 
+    [Test]
+    public async Task UpdateProperties_PopulatesDetailedMultiTrackMetadataAndHidesZeroBitrate()
+    {
+        var source = new FileMediaSource(@"C:\videos\movie.mkv");
+        var media = new MediaViewModel(source)
+        {
+            MediaInfo = new MediaInfo(
+                MediaPlaybackType.Video,
+                new MusicInfo { Bitrate = 0 },
+                new VideoInfo { Title = "Feature Film", Width = 1920, Height = 872, Duration = TimeSpan.FromSeconds(1000) })
+            {
+                Size = 1_250_000_000, // 10 Gbps / 1000s = 10 Mbps average
+                TechnicalDetails = new MediaTechnicalDetails
+                {
+                    ContainerFormat = "MKV",
+                    EncodedBy = "x264",
+                    HasEmbeddedArtwork = true,
+                    VideoTracks = (VideoTrackDetails[])
+                    [
+                        new VideoTrackDetails(0, "H264 - MPEG-4 AVC", "h264", 100, 41, 1920, 872, 1, 1, 24000, 1001, 8_500_000, "", "", "und", "Main"),
+                    ],
+                    AudioTracks = (AudioTrackDetails[])
+                    [
+                        new AudioTrackDetails(1, "A52 Audio (aka AC3)", "a52 ", 0, 0, 6, 48000, 0, "hi", "Hindi 5.1"),
+                        new AudioTrackDetails(2, "E-AC-3 Audio", "eac3", 0, 0, 6, 48000, 640_000, "ta", "Tamil 5.1"),
+                    ],
+                    SubtitleTracks = (SubtitleTrackDetails[])
+                    [
+                        new SubtitleTrackDetails(3, "SubRip subtitles", "subt", "UTF-8", "en", "English"),
+                    ],
+                },
+            },
+        };
+
+        var vm = new PropertyViewModel(
+            new DummyFilesService(),
+            CreateStorageMetadataService(),
+            new TestMetadataService(),
+            CreatePlayerContextWithPlayer(),
+            new FakePlayerService(),
+            new FakeBufferManager());
+
+        vm.UpdateProperties(media);
+
+        await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.ContainerFormat).Value).IsEqualTo("MKV");
+        await Assert.That(vm.MediaProperties.First(p => p.Key == MediaProperty.OverallBitRate).Value).IsEqualTo("10 Mbps");
+        await Assert.That(vm.MediaProperties.Any(p => p.Key == MediaProperty.Producers)).IsFalse();
+
+        await Assert.That(vm.VideoTrackGroups.Count).IsEqualTo(1);
+        await Assert.That(vm.VideoTrackGroups[0].Properties.First(p => p.Key == MediaProperty.FourCc).Value).IsEqualTo("h264");
+        await Assert.That(vm.VideoTrackGroups[0].Properties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("8.5 Mbps");
+
+        await Assert.That(vm.AudioTrackGroups.Count).IsEqualTo(2);
+        // Zero track bitrate on track 1 must be hidden instead of showing "0 kbps".
+        await Assert.That(vm.AudioTrackGroups[0].Properties.Any(p => p.Key == MediaProperty.BitRate)).IsFalse();
+        await Assert.That(vm.AudioTrackGroups[0].Properties.First(p => p.Key == MediaProperty.Channels).Value).IsEqualTo("6 (5.1)");
+        await Assert.That(vm.AudioTrackGroups[1].Properties.First(p => p.Key == MediaProperty.BitRate).Value).IsEqualTo("640 kbps");
+
+        await Assert.That(vm.SubtitleTrackGroups.Count).IsEqualTo(1);
+        await Assert.That(vm.SubtitleTrackGroups[0].Properties.First(p => p.Key == MediaProperty.Encoding).Value).IsEqualTo("UTF-8");
+
+        // Verify FourCC helper decodes little-endian uint cleanly.
+        await Assert.That(MediaTechnicalDetails.FormatFourCc(0x34363268)).IsEqualTo("h264");
+        await Assert.That(MediaTechnicalDetails.FormatFourCc(0)).IsEqualTo(string.Empty);
+    }
+
     private sealed class DummyFilesService : IFilesService
     {
         public Task<StorageFileQueryResult?> GetNeighboringFilesQueryAsync(StorageFile file, QueryOptions? options = null) => throw new NotImplementedException();
@@ -311,6 +377,7 @@ public partial class PropertyViewModelTests
         public IAsyncOperation<StorageFolder> GetFrameCaptureFolderAsync(string token) => throw new NotImplementedException();
         public string SetFrameCaptureFolder(StorageFolder folder, string? previousToken = null) => throw new NotImplementedException();
         public Task<StorageFile> SaveSnapshotAsync(IMediaPlayer mediaPlayer, string frameCaptureFolderToken) => throw new NotImplementedException();
+        public Task CopySnapshotToClipboardAsync(IMediaPlayer mediaPlayer) => Task.CompletedTask;
         public Task<StorageFile?> TryGetFileFromPathAsync(string path) => Task.FromResult<StorageFile?>(null);
         public Task<StorageFolder?> TryGetFolderFromPathAsync(string path) => Task.FromResult<StorageFolder?>(null);
         public Task<StorageFile?> TryGetFileFromTokenAsync(string? token) => Task.FromResult<StorageFile?>(null);

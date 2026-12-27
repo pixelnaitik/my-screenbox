@@ -7,11 +7,13 @@ using Microsoft.Extensions.Logging;
 using Screenbox.Core.Helpers;
 using Screenbox.Core.MediaSources;
 using Screenbox.Core.Playback;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
 using Windows.Storage.Pickers;
 using Windows.Storage.Search;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace Screenbox.Core.Services;
@@ -201,6 +203,42 @@ public sealed class FilesService : IFilesService
                 destFolder,
                 $"Screenbox_{DateTimeOffset.Now:yyyyMMdd_HHmmss}{file.FileType}",
                 NameCollisionOption.GenerateUniqueName);
+        }
+        finally
+        {
+            await tempFolder.DeleteAsync(StorageDeleteOption.PermanentDelete);
+        }
+    }
+
+    public async Task CopySnapshotToClipboardAsync(IMediaPlayer mediaPlayer)
+    {
+        StorageFolder tempFolder = await ApplicationData.Current.TemporaryFolder.CreateFolderAsync(
+            $"clip_snapshot_{DateTimeOffset.Now.Ticks}",
+            CreationCollisionOption.FailIfExists);
+
+        try
+        {
+            if (!mediaPlayer.TryTakeSnapshot(tempFolder.Path))
+            {
+                throw new InvalidOperationException("Media player failed to capture snapshot.");
+            }
+
+            IReadOnlyList<StorageFile> files = await tempFolder.GetFilesAsync();
+            if (files.Count == 0)
+            {
+                throw new InvalidOperationException("Snapshot file was not created.");
+            }
+
+            StorageFile file = files[0];
+            using IRandomAccessStream fileStream = await file.OpenReadAsync();
+            InMemoryRandomAccessStream memoryStream = new();
+            await RandomAccessStream.CopyAsync(fileStream, memoryStream);
+            memoryStream.Seek(0);
+
+            DataPackage package = new();
+            package.SetBitmap(RandomAccessStreamReference.CreateFromStream(memoryStream));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
         }
         finally
         {
