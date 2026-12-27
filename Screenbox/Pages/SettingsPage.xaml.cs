@@ -1,11 +1,18 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using Screenbox.Core.Enums;
+using Screenbox.Core.Helpers;
+using Screenbox.Core.Models;
 using Screenbox.Core.ViewModels;
-using Windows.UI.Xaml;
 using Windows.Globalization;
+using Windows.System;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Documents;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 // The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=234238
@@ -37,6 +44,8 @@ public sealed partial class SettingsPage : Page
 
     private static readonly string[] _languageOptions = [SystemDefaultLanguage, .. ApplicationLanguages.ManifestLanguages];
 
+    private PlaybackSpeedPresetItem? _editingPreset;
+
     public SettingsPage()
     {
         this.InitializeComponent();
@@ -63,9 +72,9 @@ public sealed partial class SettingsPage : Page
         ViewModel.OnNavigatedFrom();
     }
 
-    private async void ManageSystemIndexingCard_Click(object sender, Windows.UI.Xaml.RoutedEventArgs e)
+    private async void ManageSystemIndexingCard_Click(object sender, RoutedEventArgs e)
     {
-        await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:search"));
+        await Launcher.LaunchUriAsync(new Uri("ms-settings:search"));
     }
 
     [DynamicWindowsRuntimeCast(typeof(Frame))]
@@ -85,5 +94,176 @@ public sealed partial class SettingsPage : Page
     private void ChangeFrameCaptureLocationHyperlink_OnClick(Hyperlink sender, HyperlinkClickEventArgs args)
     {
         ViewModel.ChangeFrameCaptureLocationCommand.Execute(null);
+    }
+
+    private void AddSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        TryAddSpeedPresetFromInput();
+    }
+
+    private void NewSpeedPresetNumberBox_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            TryAddSpeedPresetFromInput();
+            e.Handled = true;
+        }
+    }
+
+    private void TryAddSpeedPresetFromInput()
+    {
+        double candidate;
+        if (!string.IsNullOrWhiteSpace(NewSpeedPresetNumberBox.Text))
+        {
+            if (!PlaybackSpeedHelper.TryParseUserSpeed(NewSpeedPresetNumberBox.Text, out candidate))
+            {
+                ViewModel.SpeedPresetError = PlaybackSpeedPresetError.InvalidRange;
+                return;
+            }
+        }
+        else if (!double.IsNaN(NewSpeedPresetNumberBox.Value))
+        {
+            candidate = NewSpeedPresetNumberBox.Value;
+        }
+        else
+        {
+            ViewModel.SpeedPresetError = PlaybackSpeedPresetError.InvalidRange;
+            return;
+        }
+
+        if (ViewModel.AddPlaybackSpeedPreset(candidate))
+        {
+            NewSpeedPresetNumberBox.Value = double.NaN;
+            NewSpeedPresetNumberBox.Text = string.Empty;
+        }
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
+    private void EditSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: PlaybackSpeedPresetItem item } anchor || item.IsDefault)
+        {
+            return;
+        }
+
+        _editingPreset = item;
+        EditSpeedPresetNumberBox.Value = item.Value;
+        EditSpeedPresetNumberBox.Text = item.Value.ToString("0.##", CultureInfo.CurrentCulture);
+        EditSpeedPresetErrorText.Text = string.Empty;
+        EditSpeedPresetErrorText.Visibility = Visibility.Collapsed;
+
+        Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
+        flyout.ShowAt(anchor);
+    }
+
+    private void EditSpeedPresetNumberBox_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            SaveEditSpeedPreset();
+            e.Handled = true;
+        }
+    }
+
+    private void SaveEditSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        SaveEditSpeedPreset();
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
+    private void CancelEditSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        _editingPreset = null;
+        Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
+        flyout.Hide();
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
+    private void SaveEditSpeedPreset()
+    {
+        if (_editingPreset is null)
+        {
+            return;
+        }
+
+        double candidate;
+        if (!string.IsNullOrWhiteSpace(EditSpeedPresetNumberBox.Text))
+        {
+            if (!PlaybackSpeedHelper.TryParseUserSpeed(EditSpeedPresetNumberBox.Text, out candidate))
+            {
+                ShowEditPresetError(PlaybackSpeedPresetError.InvalidRange);
+                return;
+            }
+        }
+        else if (!double.IsNaN(EditSpeedPresetNumberBox.Value))
+        {
+            candidate = EditSpeedPresetNumberBox.Value;
+        }
+        else
+        {
+            ShowEditPresetError(PlaybackSpeedPresetError.InvalidRange);
+            return;
+        }
+
+        if (ViewModel.UpdatePlaybackSpeedPreset(_editingPreset, candidate))
+        {
+            _editingPreset = null;
+            Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
+            flyout.Hide();
+        }
+        else
+        {
+            ShowEditPresetError(ViewModel.SpeedPresetError);
+        }
+    }
+
+    private void ShowEditPresetError(PlaybackSpeedPresetError error)
+    {
+        string text = GetSpeedPresetErrorText(error);
+        EditSpeedPresetErrorText.Text = text;
+        EditSpeedPresetErrorText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void MoveSpeedPresetUpButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: PlaybackSpeedPresetItem item })
+        {
+            ViewModel.MovePlaybackSpeedPresetUp(item);
+        }
+    }
+
+    private void MoveSpeedPresetDownButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: PlaybackSpeedPresetItem item })
+        {
+            ViewModel.MovePlaybackSpeedPresetDown(item);
+        }
+    }
+
+    private void RemoveSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: PlaybackSpeedPresetItem item })
+        {
+            ViewModel.RemovePlaybackSpeedPreset(item);
+        }
+    }
+
+    private void PlaybackSpeedPresetsListView_OnDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        ViewModel.CommitSpeedPresetOrder();
+    }
+
+    private string GetSpeedPresetErrorText(PlaybackSpeedPresetError error) => error switch
+    {
+        PlaybackSpeedPresetError.InvalidRange => Strings.Resources.SpeedPresetRangeError,
+        PlaybackSpeedPresetError.Duplicate => Strings.Resources.SpeedPresetDuplicateError,
+        PlaybackSpeedPresetError.CannotRemoveDefault or PlaybackSpeedPresetError.CannotEditDefault
+            => Strings.Resources.SpeedPresetDefaultProtectedError,
+        _ => string.Empty,
+    };
+
+    private Visibility GetSpeedPresetErrorVisibility(PlaybackSpeedPresetError error)
+    {
+        return error == PlaybackSpeedPresetError.None ? Visibility.Collapsed : Visibility.Visible;
     }
 }

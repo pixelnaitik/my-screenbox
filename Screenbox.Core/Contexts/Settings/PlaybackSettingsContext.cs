@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Screenbox.Core.Helpers;
 using Screenbox.Core.Services;
 using Windows.Media;
 
@@ -5,7 +7,7 @@ namespace Screenbox.Core.Contexts;
 
 /// <summary>
 /// Observable state holder for audio and media stream playback state, volume and volume boost,
-/// repeat mode, subtitle language preferences, and playback position persistence and resume.
+/// repeat mode, subtitle language preferences, playback speed presets, and playback position persistence and resume.
 /// </summary>
 public sealed partial class PlaybackSettingsContext : SettingsContextBase<PlaybackSettingsContext>
 {
@@ -15,6 +17,7 @@ public sealed partial class PlaybackSettingsContext : SettingsContextBase<Playba
     private const string PersistentSubtitleLanguageKey = "Values/SubtitleLanguage";
     private const string PersistPlaybackPositionKey = "Privacy/PersistPlaybackPosition";
     private const string RestorePlaybackPositionKey = "General/RestorePlaybackPosition";
+    private const string PlaybackSpeedPresetsKey = "Playback/SpeedPresets";
 
     public int Volume
     {
@@ -50,6 +53,28 @@ public sealed partial class PlaybackSettingsContext : SettingsContextBase<Playba
     {
         get => Get(RestorePlaybackPositionKey, false);
         set => Set(RestorePlaybackPositionKey, value);
+    }
+
+    public string PlaybackSpeedPresets
+    {
+        get => Get(PlaybackSpeedPresetsKey, PlaybackSpeedHelper.DefaultPresetsSerialized);
+        set => Set(PlaybackSpeedPresetsKey, value);
+    }
+
+    /// <summary>
+    /// Parses and validates the persisted quick-access playback speed presets.
+    /// </summary>
+    public IReadOnlyList<double> GetPlaybackSpeedPresets()
+    {
+        return PlaybackSpeedHelper.ParsePresets(PlaybackSpeedPresets);
+    }
+
+    /// <summary>
+    /// Sanitizes and persists the quick-access playback speed presets while preserving order and 1×.
+    /// </summary>
+    public void SetPlaybackSpeedPresets(IEnumerable<double> presets)
+    {
+        PlaybackSpeedPresets = PlaybackSpeedHelper.SerializePresets(presets);
     }
 
     public PlaybackSettingsContext(ISettingsStorage storage) : base(storage)

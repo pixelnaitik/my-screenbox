@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,12 +19,16 @@ namespace Screenbox.Core.ViewModels;
 public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
     IRecipient<ChangePlaybackRateRequestMessage>,
     IRecipient<PropertyChangedMessage<IMediaPlayer?>>,
+    IRecipient<SettingChangedMessage<PlaybackSettingsContext, string>>,
     IRecipient<ResetPlaybackSessionMessage>
 {
     public const string DefaultAspectRatio = "Fit";
 
     [ObservableProperty]
     public partial double PlaybackRate { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double> SpeedPresets { get; set; } = PlaybackSpeedHelper.DefaultPresets;
 
     [ObservableProperty]
     public partial double AudioTimingOffset { get; set; }
@@ -46,21 +51,43 @@ public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
     private IMediaPlayer? MediaPlayer => _playerContext.MediaPlayer;
 
     private readonly PlayerContext _playerContext;
+    private readonly PlaybackSettingsContext _playbackSettings;
     private readonly DispatcherQueue _dispatcherQueue;
 
-    public PlaybackSessionViewModel(PlayerContext playerContext)
+    public PlaybackSessionViewModel(PlayerContext playerContext, PlaybackSettingsContext playbackSettings)
     {
         _playerContext = playerContext;
+        _playbackSettings = playbackSettings;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
-        PlaybackRate = 1.0;
+        PlaybackRate = PlaybackSpeedHelper.DefaultSpeed;
+        SpeedPresets = _playbackSettings.GetPlaybackSpeedPresets();
         AudioTimingOffset = 0.0;
         SubtitleTimingOffset = 0.0;
         AspectRatio = DefaultAspectRatio;
 
         Messenger.Register<ChangePlaybackRateRequestMessage>(this);
         Messenger.Register<PropertyChangedMessage<IMediaPlayer?>>(this);
+        Messenger.Register<SettingChangedMessage<PlaybackSettingsContext, string>>(this);
         Messenger.Register<ResetPlaybackSessionMessage>(this);
+    }
+
+    public void Receive(SettingChangedMessage<PlaybackSettingsContext, string> message)
+    {
+        if (message.PropertyName != nameof(PlaybackSettingsContext.PlaybackSpeedPresets))
+        {
+            return;
+        }
+
+        IReadOnlyList<double> updated = PlaybackSpeedHelper.ParsePresets(message.NewValue);
+        if (_dispatcherQueue is null || _dispatcherQueue.HasThreadAccess)
+        {
+            SpeedPresets = updated;
+        }
+        else
+        {
+            _dispatcherQueue.TryEnqueue(() => SpeedPresets = updated);
+        }
     }
 
     public void Receive(PropertyChangedMessage<IMediaPlayer?> message)
@@ -100,10 +127,17 @@ public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
 
     partial void OnPlaybackRateChanged(double value)
     {
+        double normalized = PlaybackSpeedHelper.Normalize(value);
+        if (!PlaybackSpeedHelper.AreClose(value, normalized))
+        {
+            PlaybackRate = normalized;
+            return;
+        }
+
         if (MediaPlayer is null)
             return;
 
-        MediaPlayer.PlaybackRate = value;
+        MediaPlayer.PlaybackRate = normalized;
     }
 
     partial void OnAudioTimingOffsetChanged(double value)
@@ -125,7 +159,13 @@ public sealed partial class PlaybackSessionViewModel : ObservableRecipient,
     [RelayCommand]
     private void SetPlaybackRate(double rate)
     {
-        PlaybackRate = rate;
+        PlaybackRate = PlaybackSpeedHelper.Normalize(rate);
+    }
+
+    [RelayCommand]
+    private void ResetPlaybackRate()
+    {
+        PlaybackRate = PlaybackSpeedHelper.DefaultSpeed;
     }
 
     [RelayCommand]

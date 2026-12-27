@@ -60,6 +60,8 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PlayPauseCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SkipBackward5SecondsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SkipForward5SecondsCommand))]
     public partial bool HasActiveItem { get; set; }
 
     private IMediaPlayer? MediaPlayer => _playerContext.MediaPlayer;
@@ -360,9 +362,19 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
     }
 
     [RelayCommand]
-    private void ToggleFullscreen()
+    private async Task ToggleFullscreenAsync()
     {
-        if (IsCompact) return;
+        if (IsCompact)
+        {
+            if (!await _windowService.TryExitCompactLayoutAsync())
+            {
+                return;
+            }
+
+            _windowService.TryEnterFullScreen();
+            return;
+        }
+
         if (IsFullscreen)
         {
             _windowService.ExitFullScreen();
@@ -371,6 +383,18 @@ public sealed partial class PlayerControlsViewModel : ObservableRecipient,
         {
             _windowService.TryEnterFullScreen();
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasActiveItem))]
+    private void SkipBackward5Seconds()
+    {
+        Messenger.SendSeekWithStatus(TimeSpan.FromSeconds(-5));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasActiveItem))]
+    private void SkipForward5Seconds()
+    {
+        Messenger.SendSeekWithStatus(TimeSpan.FromSeconds(5));
     }
 
     [RelayCommand(CanExecute = nameof(HasActiveItem))]

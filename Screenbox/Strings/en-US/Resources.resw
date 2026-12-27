@@ -1228,5 +1228,55 @@
   <data name="VideoSettingsResetStatusMessage" xml:space="preserve">
     <value>Video settings: Reset</value>
   </data>
+  <data name="SettingsCategoryPlayback" xml:space="preserve">
+    <value>Playback</value>
+  </data>
+  <data name="SettingsPlaybackSpeedPresetsHeader" xml:space="preserve">
+    <value>Playback speed presets</value>
+  </data>
+  <data name="SettingsPlaybackSpeedPresetsDescription" xml:space="preserve">
+    <value>Customize the quick-access playback speeds shown in player menus</value>
+  </data>
+  <data name="RestoreDefaults" xml:space="preserve">
+    <value>Restore defaults</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Apply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="AddSpeedPreset" xml:space="preserve">
+    <value>Add speed preset</value>
+  </data>
+  <data name="SpeedPresetInputPlaceholder" xml:space="preserve">
+    <value>e.g. 2.75</value>
+  </data>
+  <data name="CustomSpeedInputHeader" xml:space="preserve">
+    <value>Exact speed (0.25× – 4×)</value>
+  </data>
+  <data name="SpeedPresetRangeError" xml:space="preserve">
+    <value>Enter a speed between 0.25× and 4×.</value>
+  </data>
+  <data name="SpeedPresetDuplicateError" xml:space="preserve">
+    <value>This playback speed preset already exists.</value>
+  </data>
+  <data name="SpeedPresetDefaultProtectedError" xml:space="preserve">
+    <value>The default 1× speed cannot be removed or edited.</value>
+  </data>
+  <data name="RewindSeconds" xml:space="preserve">
+    <value>Rewind {0} seconds</value>
+    <comment>#Format[Int32 seconds]</comment>
+  </data>
+  <data name="FastForwardSeconds" xml:space="preserve">
+    <value>Fast forward {0} seconds</value>
+    <comment>#Format[Int32 seconds]</comment>
+  </data>
 </root>
 

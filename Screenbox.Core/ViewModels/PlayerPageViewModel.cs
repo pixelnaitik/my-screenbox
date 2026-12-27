@@ -598,7 +598,8 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
         if (delta == 0.0)
             return;
 
-        double newRate = Messenger.Send(new ChangePlaybackRateRequestMessage(Math.Clamp(MediaPlayer.PlaybackRate + delta, 0.25, 4)));
+        double newRate = Messenger.Send(new ChangePlaybackRateRequestMessage(
+            Math.Clamp(MediaPlayer.PlaybackRate + delta, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed)));
         Messenger.Send(
             new PlayerOsdUpdateMessage(
                 delta > 0 ? PlaybackCommandKind.RateUp : PlaybackCommandKind.RateDown,

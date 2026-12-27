@@ -495,7 +495,112 @@
             x:Name="PlayerControls"
             Grid.Row="2"
             Grid.Column="0"
-            Padding="6,20,6,12" />
+            Padding="6,20,6,12"
+            Canvas.ZIndex="5" />
+
+        <!--  Symmetric center transport controls shown only in Picture-in-Picture (CompactOverlay) mode  -->
+        <Grid
+            x:Name="CompactCenterControls"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            Grid.Column="0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Canvas.ZIndex="4"
+            ColumnSpacing="28"
+            FlowDirection="LeftToRight"
+            Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                Grid.Column="0"
+                Width="48"
+                Height="48"
+                Padding="0"
+                AutomationProperties.Name="{x:Bind strings:Resources.RewindSeconds(5)}"
+                Command="{x:Bind PlayerControls.ViewModel.SkipBackward5SecondsCommand}"
+                CornerRadius="24"
+                Style="{StaticResource SubtleButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind strings:Resources.RewindSeconds(5)}">
+                <Grid Width="28" Height="28">
+                    <Path
+                        Width="28"
+                        Height="28"
+                        Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
+                        Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        StrokeStartLineCap="Round"
+                        StrokeThickness="2" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="11"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        IsTextScaleFactorEnabled="False"
+                        Text="5" />
+                </Grid>
+            </Button>
+
+            <Button
+                Grid.Column="1"
+                Width="56"
+                Height="56"
+                Padding="0"
+                AutomationProperties.Name="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}"
+                Command="{x:Bind PlayerControls.ViewModel.PlayPauseCommand}"
+                CornerRadius="28"
+                Style="{StaticResource AccentButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind helpers:ItemLabelHelper.GetPlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}">
+                <FontIcon
+                    FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                    FontSize="20"
+                    Glyph="{x:Bind converters:GlyphConverter.ToPlayPauseSolidGlyph(ViewModel.IsPlaying), Mode=OneWay}" />
+            </Button>
+
+            <Button
+                Grid.Column="2"
+                Width="48"
+                Height="48"
+                Padding="0"
+                AutomationProperties.Name="{x:Bind strings:Resources.FastForwardSeconds(5)}"
+                Command="{x:Bind PlayerControls.ViewModel.SkipForward5SecondsCommand}"
+                CornerRadius="24"
+                Style="{StaticResource SubtleButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind strings:Resources.FastForwardSeconds(5)}">
+                <Grid Width="28" Height="28">
+                    <Path
+                        Width="28"
+                        Height="28"
+                        Data="M 14,5.5 A 9.5,9.5 0 1 1 6.5,9.2 M 16.5,2.7 L 13,5.5 L 16.5,8.3"
+                        RenderTransformOrigin="0.5,0.5"
+                        Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        StrokeStartLineCap="Round"
+                        StrokeThickness="2">
+                        <Path.RenderTransform>
+                            <ScaleTransform ScaleX="-1" />
+                        </Path.RenderTransform>
+                    </Path>
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="11"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        IsTextScaleFactorEnabled="False"
+                        Text="5" />
+                </Grid>
+            </Button>
+        </Grid>
 
         <sbuc:TitleBar
             x:Name="PlayerTitleBar"
@@ -651,6 +756,8 @@
                         <Setter Target="HiddenButton.Visibility" Value="Visible" />
                         <Setter Target="PlayerControls.Opacity" Value="0" />
                         <Setter Target="PlayerControlsBackground.Opacity" Value="0" />
+                        <Setter Target="CompactCenterControls.Opacity" Value="0" />
+                        <Setter Target="CompactCenterControls.IsHitTestVisible" Value="False" />
                     </VisualState.Setters>
                 </VisualState>
 
@@ -866,7 +973,7 @@
                         <Setter Target="AlbumArtPanel.HorizontalAlignment" Value="Center" />
                         <Setter Target="AlbumArtPanel.VerticalAlignment" Value="Center" />
                         <Setter Target="AlbumArtPanel.Margin" Value="16,12" />
-                        <Setter Target="VideoView.ButtonMargin" Value="0,0,0,40" />
+                        <Setter Target="VideoView.ButtonMargin" Value="0,32,0,68" />
                         <Setter Target="StatusMessage.Margin" Value="12,8" />
                         <Setter Target="StatusMessage.Padding" Value="8,4,8,4" />
                         <Setter Target="StatusMessageText.FontSize" Value="{StaticResource CaptionTextBlockFontSize}" />
@@ -875,7 +982,8 @@
                         <Setter Target="StatusBadgeBorder.Margin" Value="12,0" />
                         <Setter Target="StatusBadgeBorderIcon.FontSize" Value="{StaticResource SubtitleTextBlockFontSize}" />
                         <Setter Target="NotificationView.Margin" Value="4" />
-                        <Setter Target="PlayerControls.Padding" Value="0,4,0,0" />
+                        <Setter Target="PlayerControls.Padding" Value="4,8,4,6" />
+                        <Setter Target="CompactCenterControls.Visibility" Value="Visible" />
                     </VisualState.Setters>
                     <Storyboard>
                         <RepositionThemeAnimation FromHorizontalOffset="-96" TargetName="PlayerTitleBar" />

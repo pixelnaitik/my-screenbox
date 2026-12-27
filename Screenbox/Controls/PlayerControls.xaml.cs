@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
+using Screenbox.Core.Helpers;
 using Screenbox.Core.ViewModels;
 using Screenbox.Helpers;
-using Screenbox.UI;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -43,6 +45,8 @@ public sealed partial class PlayerControls : UserControl
     internal PlaybackSessionViewModel PlaybackSession { get; }
 
     private Flyout? _castFlyout;
+    private RadioMenuFlyoutItem? _customSpeedMenuItem;
+    private bool _speedSessionSubscribed;
 
     public PlayerControls()
     {
@@ -50,6 +54,56 @@ public sealed partial class PlayerControls : UserControl
         DataContext = Ioc.Default.GetRequiredService<PlayerControlsViewModel>();
         Common = Ioc.Default.GetRequiredService<CommonViewModel>();
         PlaybackSession = Ioc.Default.GetRequiredService<PlaybackSessionViewModel>();
+
+        Loaded += PlayerControls_OnLoaded;
+        Unloaded += PlayerControls_OnUnloaded;
+        SubscribeSpeedSession();
+        RebuildPlaybackSpeedMenu();
+    }
+
+    private void PlayerControls_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        SubscribeSpeedSession();
+        RebuildPlaybackSpeedMenu();
+    }
+
+    private void PlayerControls_OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_speedSessionSubscribed)
+        {
+            return;
+        }
+
+        PlaybackSession.PropertyChanged -= PlaybackSession_OnPropertyChanged;
+        _speedSessionSubscribed = false;
+    }
+
+    private void SubscribeSpeedSession()
+    {
+        if (_speedSessionSubscribed)
+        {
+            return;
+        }
+
+        PlaybackSession.PropertyChanged += PlaybackSession_OnPropertyChanged;
+        _speedSessionSubscribed = true;
+    }
+
+    private void PlaybackSession_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PlaybackSessionViewModel.SpeedPresets))
+        {
+            RebuildPlaybackSpeedMenu();
+        }
+        else if (e.PropertyName == nameof(PlaybackSessionViewModel.PlaybackRate))
+        {
+            UpdatePlaybackSpeedMenuCheckedState();
+        }
+    }
+
+    private void NormalPlayerContextMenu_OnOpening(object sender, object e)
+    {
+        RebuildPlaybackSpeedMenu();
     }
 
     public void FocusFirstButton(FocusState value = FocusState.Programmatic)
@@ -57,17 +111,19 @@ public sealed partial class PlayerControls : UserControl
         PlayPauseButton.Focus(value);
     }
 
+    private FrameworkElement MenuAnchor => CompactSettingsButton.Visibility == Visibility.Visible ? CompactSettingsButton : MoreButton;
+
     private void CastMenuFlyoutItem_OnClick(object sender, RoutedEventArgs e)
     {
         _castFlyout ??= CastControl.GetFlyout();
-        _castFlyout.ShowAt(MoreButton, new FlyoutShowOptions { Placement = GlobalizationHelper.MirrorWhenRightToLeft(FlyoutPlacementMode.TopEdgeAlignedRight) });
+        _castFlyout.ShowAt(MenuAnchor, new FlyoutShowOptions { Placement = GlobalizationHelper.MirrorWhenRightToLeft(FlyoutPlacementMode.TopEdgeAlignedRight) });
     }
 
     [DynamicWindowsRuntimeCast(typeof(Flyout))]
     private void CustomSpeedMenuItem_OnClick(object sender, RoutedEventArgs e)
     {
         Flyout customSpeedFlyout = (Flyout)Resources["CustomPlaybackSpeedFlyout"];
-        customSpeedFlyout.ShowAt(MoreButton);
+        customSpeedFlyout.ShowAt(MenuAnchor);
     }
 
     [DynamicWindowsRuntimeCast(typeof(Flyout))]
@@ -75,7 +131,7 @@ public sealed partial class PlayerControls : UserControl
     {
         Flyout customAspectFlyout = (Flyout)Resources["CustomAspectRatioFlyout"];
         AspectRatioTextBox.Header = Strings.Resources.CustomAspectRatio;
-        customAspectFlyout.ShowAt(MoreButton);
+        customAspectFlyout.ShowAt(MenuAnchor);
     }
 
     private bool IsCastButtonEnabled(bool hasActiveItem)
@@ -144,18 +200,64 @@ public sealed partial class PlayerControls : UserControl
         return isEnabled && count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private bool IsCustomPlaybackRate(double playbackRate)
+    private void RebuildPlaybackSpeedMenu()
     {
-        foreach (var item in PlaybackSpeedSubMenu.Items.OfType<RadioMenuFlyoutItem>())
+        IReadOnlyList<double> presets = PlaybackSession.SpeedPresets;
+        double currentRate = PlaybackSession.PlaybackRate;
+        PlaybackSpeedSubMenu.Items.Clear();
+
+        foreach (double speed in presets)
         {
-            if (item.CommandParameter is double presetRate
-                && DoubleHelper.AreClose(playbackRate, presetRate))
+            RadioMenuFlyoutItem item = new()
             {
-                return false;
+                Command = PlaybackSession.SetPlaybackRateCommand,
+                CommandParameter = speed,
+                GroupName = "SpeedGroup",
+                IsChecked = PlaybackSpeedHelper.AreClose(currentRate, speed),
+                Text = PlaybackSpeedHelper.FormatSpeed(speed),
+            };
+            PlaybackSpeedSubMenu.Items.Add(item);
+        }
+
+        PlaybackSpeedSubMenu.Items.Add(new MenuFlyoutSeparator());
+
+        _customSpeedMenuItem = new RadioMenuFlyoutItem
+        {
+            GroupName = "SpeedGroup",
+        };
+        _customSpeedMenuItem.Click += CustomSpeedMenuItem_OnClick;
+        PlaybackSpeedSubMenu.Items.Add(_customSpeedMenuItem);
+
+        UpdateCustomSpeedMenuItem(currentRate, presets);
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(RadioMenuFlyoutItem))]
+    private void UpdatePlaybackSpeedMenuCheckedState()
+    {
+        double currentRate = PlaybackSession.PlaybackRate;
+        foreach (MenuFlyoutItemBase entry in PlaybackSpeedSubMenu.Items)
+        {
+            if (entry is RadioMenuFlyoutItem item && item.CommandParameter is double presetRate)
+            {
+                item.IsChecked = PlaybackSpeedHelper.AreClose(currentRate, presetRate);
             }
         }
 
-        return true;
+        UpdateCustomSpeedMenuItem(currentRate, PlaybackSession.SpeedPresets);
+    }
+
+    private void UpdateCustomSpeedMenuItem(double currentRate, IReadOnlyList<double> presets)
+    {
+        if (_customSpeedMenuItem is null)
+        {
+            return;
+        }
+
+        bool isCustom = !PlaybackSpeedHelper.MatchesPreset(currentRate, presets);
+        _customSpeedMenuItem.IsChecked = isCustom;
+        _customSpeedMenuItem.Text = isCustom
+            ? $"{Strings.Resources.Custom} ({PlaybackSpeedHelper.FormatSpeed(currentRate)})"
+            : Strings.Resources.Custom;
     }
 
     private bool IsAspectRatioSelected(string currentAspectRatio, string targetAspectRatio)

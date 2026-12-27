@@ -39,6 +39,10 @@ public class ServiceHelpersTests
         IMediaSourceFactory mediaSourceFactory = provider.GetRequiredService<IMediaSourceFactory>();
         await Assert.That(mediaSourceFactory).IsNotNull();
         await Assert.That(mediaSourceFactory).IsTypeOf<MediaSourceFactory>();
+
+        IVideoFramePreviewService previewService = provider.GetRequiredService<IVideoFramePreviewService>();
+        await Assert.That(previewService).IsNotNull();
+        await Assert.That(previewService).IsTypeOf<VideoFramePreviewService>();
     }
 
     [Test]

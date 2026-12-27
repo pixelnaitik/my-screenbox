@@ -457,11 +457,13 @@ public sealed partial class PlayerElementViewModel : ObservableRecipient,
                 Messenger.Send(new PlayerOsdUpdateMessage(PlaybackCommandKind.Volume, value: volumeUp).ShowMessage());
                 break;
             case PlaybackActionKind.DecreaseRate:
-                double rateDown = Messenger.Send(new ChangePlaybackRateRequestMessage(Math.Clamp(playbackRate - rateDelta, 0.25, 4)));
+                double rateDown = Messenger.Send(new ChangePlaybackRateRequestMessage(
+                    Math.Clamp(playbackRate - rateDelta, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed)));
                 Messenger.Send(new PlayerOsdUpdateMessage(PlaybackCommandKind.RateDown, value: rateDown).ShowMessage());
                 break;
             case PlaybackActionKind.IncreaseRate:
-                double rateUp = Messenger.Send(new ChangePlaybackRateRequestMessage(Math.Clamp(playbackRate + rateDelta, 0.25, 4)));
+                double rateUp = Messenger.Send(new ChangePlaybackRateRequestMessage(
+                    Math.Clamp(playbackRate + rateDelta, PlaybackSpeedHelper.MinSpeed, PlaybackSpeedHelper.MaxSpeed)));
                 Messenger.Send(new PlayerOsdUpdateMessage(PlaybackCommandKind.RateUp, value: rateUp).ShowMessage());
                 break;
             case PlaybackActionKind.PreviousTrack:

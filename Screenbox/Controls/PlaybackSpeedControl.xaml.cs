@@ -1,11 +1,17 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using Microsoft.UI.Xaml.Controls;
+using Screenbox.Core.Helpers;
 using Screenbox.Core.ViewModels;
-using Screenbox.UI;
+using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
+using Windows.UI.Xaml.Input;
 
 // The User Control item template is documented at https://go.microsoft.com/fwlink/?LinkId=234236
 
@@ -13,17 +19,10 @@ namespace Screenbox.Controls;
 
 public sealed partial class PlaybackSpeedControl : UserControl
 {
-    internal const double Speed025 = 0.25;
-    internal const double Speed050 = 0.5;
-    internal const double Speed075 = 0.75;
-    internal const double Speed100 = 1.0;
-    internal const double Speed125 = 1.25;
-    internal const double Speed150 = 1.5;
-    internal const double Speed175 = 1.75;
-    internal const double Speed200 = 2.0;
-    internal const double Speed400 = 4.0;
+    internal PlaybackSessionViewModel PlaybackSession { get; }
 
-    internal PlaybackSessionViewModel PlaybackSession { get; set; }
+    private bool _isSyncingInput;
+    private bool _isSubscribed;
 
     public PlaybackSpeedControl()
     {
@@ -32,57 +31,226 @@ public sealed partial class PlaybackSpeedControl : UserControl
         PlaybackSession = Ioc.Default.GetRequiredService<PlaybackSessionViewModel>();
 
         string playbackSpeed = Strings.Resources.PlaybackSpeed.ToLowerInvariant();
-
         ToolTipService.SetToolTip(DecreasePlaybackRateButton, Strings.Resources.DecreaseValue(playbackSpeed));
         ToolTipService.SetToolTip(IncreasePlaybackRateButton, Strings.Resources.IncreaseValue(playbackSpeed));
+        ToolTipService.SetToolTip(ResetSpeedButton, Strings.Resources.Reset);
+
+        SyncInputFromSession();
+        RebuildPresetButtons();
+        SubscribeSessionEvents();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        SubscribeSessionEvents();
+        SyncInputFromSession();
+        RebuildPresetButtons();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_isSubscribed)
+        {
+            return;
+        }
+
+        PlaybackSession.PropertyChanged -= PlaybackSession_OnPropertyChanged;
+        _isSubscribed = false;
+    }
+
+    private void SubscribeSessionEvents()
+    {
+        if (_isSubscribed)
+        {
+            return;
+        }
+
+        PlaybackSession.PropertyChanged += PlaybackSession_OnPropertyChanged;
+        _isSubscribed = true;
+    }
+
+    private void PlaybackSession_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PlaybackSessionViewModel.SpeedPresets))
+        {
+            RebuildPresetButtons();
+        }
+        else if (e.PropertyName == nameof(PlaybackSessionViewModel.PlaybackRate))
+        {
+            SyncInputFromSession();
+            UpdatePresetCheckedStates();
+        }
+    }
+
+    private void SyncInputFromSession()
+    {
+        _isSyncingInput = true;
+        try
+        {
+            double normalized = PlaybackSpeedHelper.Normalize(PlaybackSession.PlaybackRate);
+            SpeedNumberBox.Value = normalized;
+            SpeedNumberBox.Text = normalized.ToString("0.##", CultureInfo.CurrentCulture);
+            ClearError();
+        }
+        finally
+        {
+            _isSyncingInput = false;
+        }
     }
 
     private void SpeedSlider_OnValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        double newValue = Math.Max(e.NewValue, 0.05);
-        if (!DoubleHelper.AreClose(SpeedSlider.Value, newValue))
+        double newValue = PlaybackSpeedHelper.Normalize(e.NewValue);
+        if (!PlaybackSpeedHelper.AreClose(SpeedSlider.Value, newValue))
         {
             SpeedSlider.Value = newValue;
         }
     }
 
+    private void SpeedNumberBox_OnValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_isSyncingInput || double.IsNaN(args.NewValue))
+        {
+            return;
+        }
+
+        ApplyValidatedSpeed(args.NewValue);
+    }
+
+    private void SpeedNumberBox_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            ApplySpeedFromInput();
+            e.Handled = true;
+        }
+    }
+
+    private void ApplySpeedButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ApplySpeedFromInput();
+    }
+
+    private void ApplySpeedFromInput()
+    {
+        if (!string.IsNullOrWhiteSpace(SpeedNumberBox.Text))
+        {
+            if (PlaybackSpeedHelper.TryParseUserSpeed(SpeedNumberBox.Text, out double parsed))
+            {
+                ApplyValidatedSpeed(parsed);
+                return;
+            }
+
+            ShowError(Strings.Resources.SpeedPresetRangeError);
+            return;
+        }
+
+        if (!double.IsNaN(SpeedNumberBox.Value))
+        {
+            ApplyValidatedSpeed(SpeedNumberBox.Value);
+            return;
+        }
+
+        ShowError(Strings.Resources.SpeedPresetRangeError);
+    }
+
+    private void ApplyValidatedSpeed(double candidate)
+    {
+        if (!PlaybackSpeedHelper.IsValid(candidate))
+        {
+            ShowError(Strings.Resources.SpeedPresetRangeError);
+            return;
+        }
+
+        ClearError();
+        double normalized = PlaybackSpeedHelper.Normalize(candidate);
+        PlaybackSession.SetPlaybackRateCommand.Execute(normalized);
+        SyncInputFromSession();
+    }
+
     private void DecreaseRateButton_OnClick(object sender, RoutedEventArgs e)
     {
-        var peer = FrameworkElementAutomationPeer.FromElement(DecreasePlaybackRateButton)
+        double next = PlaybackSpeedHelper.Normalize(SpeedSlider.Value - PlaybackSpeedHelper.Step);
+        PlaybackSession.SetPlaybackRateCommand.Execute(next);
+
+        AutomationPeer peer = FrameworkElementAutomationPeer.FromElement(DecreasePlaybackRateButton)
             ?? FrameworkElementAutomationPeer.CreatePeerForElement(DecreasePlaybackRateButton);
-
-        SpeedSlider.Value = Math.Max(SpeedSlider.Value - 0.05, 0.05);
-
         peer.RaiseNotificationEvent(
             AutomationNotificationKind.ActionCompleted,
             AutomationNotificationProcessing.CurrentThenMostRecent,
-            $"{Strings.Resources.PlaybackSpeed}: {FormatPlaybackRate(SpeedSlider.Value)}",
-            $"PlaybackRateDecreaseActivityId");
+            $"{Strings.Resources.PlaybackSpeed}: {FormatPlaybackRate(next)}",
+            "PlaybackRateDecreaseActivityId");
     }
 
     private void IncreaseRateButton_OnClick(object sender, RoutedEventArgs e)
     {
-        var peer = FrameworkElementAutomationPeer.FromElement(IncreasePlaybackRateButton)
+        double next = PlaybackSpeedHelper.Normalize(SpeedSlider.Value + PlaybackSpeedHelper.Step);
+        PlaybackSession.SetPlaybackRateCommand.Execute(next);
+
+        AutomationPeer peer = FrameworkElementAutomationPeer.FromElement(IncreasePlaybackRateButton)
             ?? FrameworkElementAutomationPeer.CreatePeerForElement(IncreasePlaybackRateButton);
-
-        SpeedSlider.Value += 0.05;
-
         peer.RaiseNotificationEvent(
             AutomationNotificationKind.ActionCompleted,
             AutomationNotificationProcessing.CurrentThenMostRecent,
-            $"{Strings.Resources.PlaybackSpeed}: {FormatPlaybackRate(SpeedSlider.Value)}",
-            $"PlaybackRateIncreaseActivityId");
+            $"{Strings.Resources.PlaybackSpeed}: {FormatPlaybackRate(next)}",
+            "PlaybackRateIncreaseActivityId");
+    }
+
+    private void RebuildPresetButtons()
+    {
+        PresetsPanel.Children.Clear();
+        IReadOnlyList<double> presets = PlaybackSession.SpeedPresets;
+
+        foreach (double speed in presets)
+        {
+            ToggleButton button = new()
+            {
+                Content = FormatPlaybackRate(speed),
+                Command = PlaybackSession.SetPlaybackRateCommand,
+                CommandParameter = speed,
+                CornerRadius = new CornerRadius(16),
+                MinWidth = 54,
+                Padding = new Thickness(10, 5, 10, 6),
+                IsChecked = PlaybackSpeedHelper.AreClose(speed, PlaybackSession.PlaybackRate),
+                Tag = speed,
+            };
+            button.Click += PlaybackRateToggleButton_OnClick;
+            PresetsPanel.Children.Add(button);
+        }
+    }
+
+    private void UpdatePresetCheckedStates()
+    {
+        double currentRate = PlaybackSession.PlaybackRate;
+        foreach (UIElement child in PresetsPanel.Children)
+        {
+            if (child is ToggleButton { Tag: double speed } tb)
+            {
+                tb.IsChecked = PlaybackSpeedHelper.AreClose(speed, currentRate);
+            }
+        }
     }
 
     private void PlaybackRateToggleButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (sender is ToggleButton { CommandParameter: double speed } tb)
+        if (sender is ToggleButton { Tag: double speed } tb)
         {
-            // Prevent the selected playback rate button from remaining unchecked
-            // when clicking it again without changing the playback rate.
-            tb.IsChecked = DoubleHelper.AreClose(speed, PlaybackSession.PlaybackRate);
+            // Keep the active speed button checked when clicked again.
+            tb.IsChecked = PlaybackSpeedHelper.AreClose(speed, PlaybackSession.PlaybackRate);
         }
     }
 
-    private string FormatPlaybackRate(double playbackRate) => $"{playbackRate:0.##} ×";
+    private void ShowError(string message)
+    {
+        ValidationErrorText.Text = message;
+        ValidationErrorText.Visibility = Visibility.Visible;
+    }
+
+    private void ClearError()
+    {
+        ValidationErrorText.Text = string.Empty;
+        ValidationErrorText.Visibility = Visibility.Collapsed;
+    }
+
+    private string FormatPlaybackRate(double playbackRate) => PlaybackSpeedHelper.FormatSpeed(playbackRate);
 }

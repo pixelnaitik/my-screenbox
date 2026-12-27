@@ -103,6 +103,134 @@
         <DataTemplate x:Key="PlaybackActionKindToResourceStringTemplate" x:DataType="enums:PlaybackActionKind">
             <TextBlock Text="{x:Bind converters:ResourceNameToResourceStringConverter.FromEnum((enums:PlaybackActionKind))}" />
         </DataTemplate>
+
+        <Flyout x:Key="EditSpeedPresetFlyout" ShouldConstrainToRootBounds="True">
+            <StackPanel Width="240" Spacing="8">
+                <muxc:NumberBox
+                    x:Name="EditSpeedPresetNumberBox"
+                    AutomationProperties.Name="{x:Bind strings:Resources.CustomSpeedInputHeader}"
+                    Header="{x:Bind strings:Resources.CustomSpeedInputHeader}"
+                    KeyDown="EditSpeedPresetNumberBox_OnKeyDown"
+                    LargeChange="0.25"
+                    Maximum="4"
+                    Minimum="0.25"
+                    PlaceholderText="{x:Bind strings:Resources.SpeedPresetInputPlaceholder}"
+                    SmallChange="0.05"
+                    SpinButtonPlacementMode="Compact"
+                    ValidationMode="InvalidInputOverwritten" />
+                <TextBlock
+                    x:Name="EditSpeedPresetErrorText"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <StackPanel
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button
+                        Click="CancelEditSpeedPresetButton_OnClick"
+                        Content="{x:Bind strings:Resources.Cancel}" />
+                    <Button
+                        Click="SaveEditSpeedPresetButton_OnClick"
+                        Content="{x:Bind strings:Resources.Save}"
+                        Style="{StaticResource AccentButtonStyle}" />
+                </StackPanel>
+            </StackPanel>
+        </Flyout>
+
+        <DataTemplate x:Key="PlaybackSpeedPresetItemTemplate" x:DataType="models:PlaybackSpeedPresetItem">
+            <Grid
+                Padding="4,4"
+                ColumnSpacing="8"
+                MinHeight="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    Text="{x:Bind Label, Mode=OneWay}"
+                    Typography.NumeralAlignment="Tabular" />
+
+                <Border
+                    Grid.Column="1"
+                    Padding="6,2"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource ControlCornerRadius}"
+                    Visibility="{x:Bind IsDefault, Mode=OneWay}">
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind strings:Resources.Default}" />
+                </Border>
+
+                <Button
+                    Grid.Column="2"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.Edit}"
+                    Click="EditSpeedPresetButton_OnClick"
+                    IsEnabled="{x:Bind IsDefault, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.Edit}">
+                    <FontIcon FontSize="14" Glyph="&#xE70F;" />
+                </Button>
+
+                <Button
+                    Grid.Column="3"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.MoveUp}"
+                    Click="MoveSpeedPresetUpButton_OnClick"
+                    IsEnabled="{x:Bind CanMoveUp, Mode=OneWay}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.MoveUp}">
+                    <FontIcon FontSize="14" Glyph="&#xE70E;" />
+                </Button>
+
+                <Button
+                    Grid.Column="4"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.MoveDown}"
+                    Click="MoveSpeedPresetDownButton_OnClick"
+                    IsEnabled="{x:Bind CanMoveDown, Mode=OneWay}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.MoveDown}">
+                    <FontIcon FontSize="14" Glyph="&#xE70D;" />
+                </Button>
+
+                <Button
+                    Grid.Column="5"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{x:Bind strings:Resources.Remove}"
+                    Click="RemoveSpeedPresetButton_OnClick"
+                    IsEnabled="{x:Bind IsDefault, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="{x:Bind strings:Resources.Remove}">
+                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                </Button>
+            </Grid>
+        </DataTemplate>
     </Page.Resources>
 
     <interactivity:Interaction.Behaviors>
@@ -585,6 +713,92 @@
                             </Grid>
                         </ctc:SettingsCard>
                     </ctc:SettingsExpander.ItemsFooter>
+                </ctc:SettingsExpander>
+
+                <!--  Playback section  -->
+                <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="{x:Bind strings:Resources.SettingsCategoryPlayback}" />
+
+                <ctc:SettingsExpander
+                    x:Name="SettingsPlaybackSpeedPresetsExpander"
+                    Margin="{StaticResource SettingsCardMargin}"
+                    Description="{x:Bind ViewModel.PlaybackSpeedSummary, Mode=OneWay}"
+                    Header="{x:Bind strings:Resources.SettingsPlaybackSpeedPresetsHeader}"
+                    HeaderIcon="{ui:FontIcon FontFamily={StaticResource ScreenboxSymbolThemeFontFamily},
+                                             Glyph=&#xEC49;}">
+                    <interactivity:Interaction.Behaviors>
+                        <behaviors:SettingsExpanderXYNavigationBehavior />
+                    </interactivity:Interaction.Behaviors>
+                    <Button
+                        Command="{x:Bind ViewModel.RestoreDefaultSpeedPresetsCommand}"
+                        Content="{x:Bind strings:Resources.RestoreDefaults}" />
+                    <ctc:SettingsExpander.Items>
+                        <ctc:SettingsCard
+                            HorizontalContentAlignment="Stretch"
+                            ContentAlignment="Vertical">
+                            <StackPanel Spacing="6">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind strings:Resources.SettingsPlaybackSpeedPresetsDescription}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <muxc:NumberBox
+                                        x:Name="NewSpeedPresetNumberBox"
+                                        Grid.Column="0"
+                                        MaxWidth="220"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="{x:Bind strings:Resources.AddSpeedPreset}"
+                                        KeyDown="NewSpeedPresetNumberBox_OnKeyDown"
+                                        LargeChange="0.25"
+                                        Maximum="4"
+                                        Minimum="0.25"
+                                        PlaceholderText="{x:Bind strings:Resources.SpeedPresetInputPlaceholder}"
+                                        SmallChange="0.05"
+                                        SpinButtonPlacementMode="Compact"
+                                        ValidationMode="InvalidInputOverwritten" />
+                                    <Button
+                                        Grid.Column="1"
+                                        MinWidth="{StaticResource SettingsCardButtonMinWidth}"
+                                        AutomationProperties.Name="{x:Bind strings:Resources.Add}"
+                                        Click="AddSpeedPresetButton_OnClick"
+                                        Content="{x:Bind strings:Resources.Add}"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                </Grid>
+                                <TextBlock
+                                    x:Name="SpeedPresetErrorText"
+                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind GetSpeedPresetErrorText(ViewModel.SpeedPresetError), Mode=OneWay}"
+                                    Visibility="{x:Bind GetSpeedPresetErrorVisibility(ViewModel.SpeedPresetError), Mode=OneWay}" />
+                            </StackPanel>
+                        </ctc:SettingsCard>
+                        <ctc:SettingsCard
+                            HorizontalContentAlignment="Stretch"
+                            ContentAlignment="Vertical"
+                            Padding="8,4">
+                            <ListView
+                                x:Name="PlaybackSpeedPresetsListView"
+                                AllowDrop="True"
+                                AutomationProperties.Name="{x:Bind strings:Resources.SettingsPlaybackSpeedPresetsHeader}"
+                                CanReorderItems="True"
+                                DragItemsCompleted="PlaybackSpeedPresetsListView_OnDragItemsCompleted"
+                                IsItemClickEnabled="False"
+                                ItemTemplate="{StaticResource PlaybackSpeedPresetItemTemplate}"
+                                ItemsSource="{x:Bind ViewModel.PlaybackSpeedPresets, Mode=OneWay}"
+                                SelectionMode="None">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="4,0" />
+                                        <Setter Property="MinHeight" Value="40" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                            </ListView>
+                        </ctc:SettingsCard>
+                    </ctc:SettingsExpander.Items>
                 </ctc:SettingsExpander>
 
                 <!--  Advanced section  -->

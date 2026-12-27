@@ -7,8 +7,9 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:strings="using:Screenbox.Strings"
-    d:DesignHeight="300"
+    d:DesignHeight="32"
     d:DesignWidth="400"
+    Unloaded="SeekBar_OnUnloaded"
     mc:Ignorable="d">
 
     <UserControl.Resources>
@@ -17,7 +18,29 @@
             <StaticResource x:Key="SliderTrackFillPressed" ResourceKey="SystemControlTransparentBrush" />
             <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SystemControlTransparentBrush" />
             <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SystemControlTransparentBrush" />
-            <!-- <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="WhiteSmoke" /> -->
+
+            <Storyboard x:Name="PreviewFadeInStoryboard">
+                <DoubleAnimation
+                    Storyboard.TargetName="PreviewContainer"
+                    Storyboard.TargetProperty="Opacity"
+                    To="1"
+                    Duration="0:0:0.12">
+                    <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+            </Storyboard>
+            <Storyboard x:Name="PreviewFadeOutStoryboard" Completed="PreviewFadeOutStoryboard_OnCompleted">
+                <DoubleAnimation
+                    Storyboard.TargetName="PreviewContainer"
+                    Storyboard.TargetProperty="Opacity"
+                    To="0"
+                    Duration="0:0:0.1">
+                    <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+            </Storyboard>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -64,5 +87,47 @@
             ValueChanged="{x:Bind ViewModel.OnSeekBarValueChanged}"
             Visibility="{x:Bind ProgressOnly, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=true}"
             Value="{x:Bind ViewModel.Time, Mode=OneWay}" />
+
+        <!--  Zero-height overlay canvas prevents the floating preview from shifting the timeline row  -->
+        <Canvas
+            Height="0"
+            VerticalAlignment="Top"
+            Canvas.ZIndex="20"
+            IsHitTestVisible="False">
+            <Border
+                x:Name="PreviewContainer"
+                Padding="3"
+                AutomationProperties.AccessibilityView="Raw"
+                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource OverlayCornerRadius}"
+                IsHitTestVisible="False"
+                Opacity="0"
+                Shadow="{StaticResource ElevationThemeShadow}"
+                Translation="0,0,32"
+                Visibility="Collapsed">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="PreviewTranslateTransform" />
+                </Border.RenderTransform>
+                <StackPanel Spacing="3">
+                    <Border
+                        x:Name="PreviewImageFrame"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        CornerRadius="{StaticResource ControlCornerRadius}"
+                        Visibility="Collapsed">
+                        <Image x:Name="PreviewImage" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock
+                        x:Name="PreviewTimeText"
+                        Margin="6,0,6,1"
+                        HorizontalAlignment="Center"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </Border>
+        </Canvas>
     </Grid>
 </UserControl>

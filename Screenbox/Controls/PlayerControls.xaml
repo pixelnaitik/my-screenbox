@@ -48,7 +48,7 @@
                         <Setter Property="Padding" Value="0,0,0,15" />
                     </Style>
                 </Flyout.FlyoutPresenterStyle>
-                <controls:PlaybackSpeedControl MinWidth="296" />
+                <controls:PlaybackSpeedControl MinWidth="320" MaxWidth="360" />
             </Flyout>
 
             <Flyout x:Key="CustomAspectRatioFlyout" ShouldConstrainToRootBounds="True">
@@ -61,7 +61,7 @@
                 </StackPanel>
             </Flyout>
 
-            <MenuFlyout x:Key="NormalPlayerContextMenu">
+            <MenuFlyout x:Key="NormalPlayerContextMenu" Opening="NormalPlayerContextMenu_OnOpening">
                 <interactivity:Interaction.Behaviors>
                     <behaviors:AddToPlaylistFlyoutBehavior DataContext="{x:Bind ViewModel.PlayQueue.CurrentItem, Mode=OneWay}" TargetSubItem="{x:Bind AddToPlaylistSubMenu}" />
                 </interactivity:Interaction.Behaviors>
@@ -119,67 +119,6 @@
                     <MenuFlyoutSubItem.Icon>
                         <FontIcon FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}" Glyph="{x:Bind converters:GlyphConverter.ToSpeedGlyph(PlaybackSession.PlaybackRate), Mode=OneWay}" />
                     </MenuFlyoutSubItem.Icon>
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed025}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed025), Mode=OneWay}"
-                        Text="0.25 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed050}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed050), Mode=OneWay}"
-                        Text="0.5 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed075}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed075), Mode=OneWay}"
-                        Text="0.75 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed100}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed100), Mode=OneWay}"
-                        Text="1 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed125}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed125), Mode=OneWay}"
-                        Text="1.25 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed150}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed150), Mode=OneWay}"
-                        Text="1.5 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed175}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed175), Mode=OneWay}"
-                        Text="1.75 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed200}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed200), Mode=OneWay}"
-                        Text="2 ×" />
-                    <muxc:RadioMenuFlyoutItem
-                        Command="{x:Bind PlaybackSession.SetPlaybackRateCommand}"
-                        CommandParameter="{x:Bind controls:PlaybackSpeedControl.Speed400}"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind sbui:DoubleHelper.AreClose(PlaybackSession.PlaybackRate, controls:PlaybackSpeedControl.Speed400), Mode=OneWay}"
-                        Text="4 ×" />
-                    <MenuFlyoutSeparator />
-                    <muxc:RadioMenuFlyoutItem
-                        x:Name="CustomPlaybackSpeedMenuItem"
-                        Click="CustomSpeedMenuItem_OnClick"
-                        GroupName="SpeedGroup"
-                        IsChecked="{x:Bind IsCustomPlaybackRate(PlaybackSession.PlaybackRate), Mode=OneWay}"
-                        Text="{x:Bind strings:Resources.Custom}" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem
                     AccessKey="{x:Bind strings:KeyboardResources.MenuItemSaveSnapshotKey}"
@@ -474,6 +413,7 @@
 
             <!--  Chapter  -->
             <TextBlock
+                x:Name="ChapterDotSeparator"
                 Grid.Column="4"
                 Margin="5,0,0,2"
                 VerticalAlignment="Center"
@@ -649,6 +589,19 @@
                     <KeyboardAccelerator Key="M" Modifiers="Control" />
                 </Button.KeyboardAccelerators>
             </Button>
+            <!--  Compact Settings (shown between CC and Fullscreen in PiP mode)  -->
+            <Button
+                x:Name="CompactSettingsButton"
+                Margin="0,0,2,0"
+                AutomationProperties.Name="{x:Bind strings:Resources.Settings}"
+                Flyout="{StaticResource NormalPlayerContextMenu}"
+                IsAccessKeyScope="True"
+                IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
+                Style="{StaticResource SmallPlayerButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind strings:Resources.Settings}"
+                Visibility="Collapsed">
+                <FontIcon Glyph="&#xE713;" />
+            </Button>
             <!--  Fullscreen  -->
             <Button
                 x:Name="FullscreenButton"
@@ -717,10 +670,14 @@
                         <StateTrigger IsActive="{x:Bind ViewModel.IsCompact, Mode=OneWay}" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="VolumeButton.Visibility" Value="Collapsed" />
+                        <Setter Target="VolumeButton.Visibility" Value="Visible" />
                         <Setter Target="VolumeControl.Visibility" Value="Collapsed" />
-                        <Setter Target="AudioAndCaptionButton.Visibility" Value="Collapsed" />
-                        <Setter Target="FullscreenButton.Visibility" Value="Collapsed" />
+                        <Setter Target="AudioAndCaptionButton.Visibility" Value="Visible" />
+                        <Setter Target="CompactOverlayButton.Visibility" Value="Collapsed" />
+                        <Setter Target="FullscreenButton.Visibility" Value="Visible" />
+                        <Setter Target="ExtraOptionsSeparator.Visibility" Value="Visible" />
+                        <Setter Target="CompactOverlayMenuItem.Visibility" Value="Visible" />
+                        <Setter Target="CompactOverlayMenuItemKeyboardAccelerator.IsEnabled" Value="True" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -740,22 +697,26 @@
                         <StateTrigger IsActive="{x:Bind ViewModel.IsCompact, Mode=OneWay}" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="PlayPauseButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
-                        <Setter Target="PlayPauseButton.Margin" Value="4,0,0,0" />
-                        <Setter Target="PreviousButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
-                        <Setter Target="NextButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
-                        <Setter Target="TimeDisplay.Margin" Value="4,0,0,0" />
+                        <Setter Target="PlayPauseButton.Visibility" Value="Collapsed" />
+                        <Setter Target="PreviousButton.Visibility" Value="Collapsed" />
+                        <Setter Target="NextButton.Visibility" Value="Collapsed" />
+                        <Setter Target="ChapterDotSeparator.Visibility" Value="Collapsed" />
+                        <Setter Target="ChapterButton.Visibility" Value="Collapsed" />
+                        <Setter Target="TimeDisplay.Margin" Value="10,0,0,0" />
                         <Setter Target="TimeDisplay.FontSize" Value="{StaticResource CaptionTextBlockFontSize}" />
-                        <Setter Target="ChapterButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
-                        <Setter Target="ChapterButton.FontSize" Value="{StaticResource CaptionTextBlockFontSize}" />
+                        <Setter Target="VolumeButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
+                        <Setter Target="VolumeButton.Margin" Value="0,0,2,0" />
                         <Setter Target="RepeatButton.Visibility" Value="Collapsed" />
                         <Setter Target="ShuffleButton.Visibility" Value="Collapsed" />
-                        <Setter Target="CompactOverlayButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
-                        <Setter Target="CompactOverlayButtonIcon.Glyph" Value="{StaticResource MiniExpand2MirroredGlyph}" />
+                        <Setter Target="AudioAndCaptionButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
+                        <Setter Target="AudioAndCaptionButton.Margin" Value="0,0,2,0" />
+                        <Setter Target="CompactSettingsButton.Visibility" Value="Visible" />
+                        <Setter Target="FullscreenButton.Style" Value="{StaticResource SmallPlayerButtonStyle}" />
+                        <Setter Target="FullscreenButton.Margin" Value="0" />
                         <Setter Target="MoreButton.Visibility" Value="Collapsed" />
-                        <Setter Target="SeekBar.(Grid.Row)" Value="2" />
-                        <Setter Target="SeekBar.Margin" Value="0" />
-                        <Setter Target="SeekBar.ProgressOnly" Value="True" />
+                        <Setter Target="SeekBar.(Grid.Row)" Value="0" />
+                        <Setter Target="SeekBar.Margin" Value="10,0" />
+                        <Setter Target="SeekBar.ProgressOnly" Value="False" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Mini">

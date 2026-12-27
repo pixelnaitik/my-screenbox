@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -9,14 +11,17 @@ using Screenbox.Core.Contexts;
 using Screenbox.Core.Enums;
 using Screenbox.Core.Events;
 using Screenbox.Core.Helpers;
+using Screenbox.Core.MediaSources;
 using Screenbox.Core.Messages;
 using Screenbox.Core.Models;
 using Screenbox.Core.Playback;
 using Screenbox.Core.Services;
 using Windows.Media.Core;
 using Windows.Media.Playback;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Xaml.Controls.Primitives;
+using IMediaSource = Screenbox.Core.MediaSources.IMediaSource;
 
 namespace Screenbox.Core.ViewModels;
 
@@ -41,6 +46,14 @@ public sealed partial class SeekBarViewModel :
 
     [ObservableProperty] public partial bool ShouldShowPreview { get; set; }
 
+    [ObservableProperty] public partial bool HasVideoPreview { get; set; }
+
+    [ObservableProperty] public partial uint PreviewVideoWidth { get; set; }
+
+    [ObservableProperty] public partial uint PreviewVideoHeight { get; set; }
+
+    [ObservableProperty] public partial int PreviewMediaVersion { get; set; }
+
     [ObservableProperty] public partial bool ShouldHandleKeyDown { get; set; }
 
     [ObservableProperty] public partial ChapterCue? CurrentChapterCue { get; set; }
@@ -64,17 +77,22 @@ public sealed partial class SeekBarViewModel :
     private readonly DispatcherQueueTimer _seekTimer;
     private readonly DispatcherQueueTimer _originalPositionTimer;
     private readonly IPlaybackProgressTracker _playbackProgressTracker;
+    private readonly IVideoFramePreviewService _videoFramePreviewService;
     private TimeSpan _originalPosition;
     private TimeSpan _lastTrackedPosition;
     private bool? _seekDirection;
     private bool _timeChangeOverride;
     private MediaViewModel? _currentItem;
 
-    public SeekBarViewModel(PlaybackSettingsContext playbackSettings, IPlaybackProgressTracker playbackProgressTracker,
+    public SeekBarViewModel(
+        PlaybackSettingsContext playbackSettings,
+        IPlaybackProgressTracker playbackProgressTracker,
+        IVideoFramePreviewService videoFramePreviewService,
         PlayerContext playerContext)
     {
         _playbackSettings = playbackSettings;
         _playbackProgressTracker = playbackProgressTracker;
+        _videoFramePreviewService = videoFramePreviewService;
         _playerContext = playerContext;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _bufferingTimer = _dispatcherQueue.CreateTimer();
@@ -86,15 +104,8 @@ public sealed partial class SeekBarViewModel :
 
         if (MediaPlayer != null)
         {
-            MediaPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
-            MediaPlayer.NaturalDurationChanged += OnNaturalDurationChanged;
-            MediaPlayer.PositionChanged += OnPositionChanged;
-            MediaPlayer.ChapterChanged += OnChapterChanged;
-            MediaPlayer.MediaEnded += OnEndReached;
-            MediaPlayer.BufferingStarted += OnBufferingStarted;
-            MediaPlayer.BufferingEnded += OnBufferingEnded;
-            MediaPlayer.PlaybackItemChanged += OnPlaybackItemChanged;
-            MediaPlayer.CanSeekChanged += OnCanSeekChanged;
+            SubscribePlayerEvents(MediaPlayer);
+            SyncPreviewStateFromPlayer(MediaPlayer, sourceChanged: true);
         }
 
         Messenger.Register<TimeChangeOverrideMessage>(this);
@@ -134,28 +145,13 @@ public sealed partial class SeekBarViewModel :
 
         if (message.OldValue is { } oldPlayer)
         {
-            oldPlayer.PlaybackStateChanged -= OnPlaybackStateChanged;
-            oldPlayer.NaturalDurationChanged -= OnNaturalDurationChanged;
-            oldPlayer.PositionChanged -= OnPositionChanged;
-            oldPlayer.ChapterChanged -= OnChapterChanged;
-            oldPlayer.MediaEnded -= OnEndReached;
-            oldPlayer.BufferingStarted -= OnBufferingStarted;
-            oldPlayer.BufferingEnded -= OnBufferingEnded;
-            oldPlayer.PlaybackItemChanged -= OnPlaybackItemChanged;
-            oldPlayer.CanSeekChanged -= OnCanSeekChanged;
+            UnsubscribePlayerEvents(oldPlayer);
         }
 
         if (MediaPlayer != null)
         {
-            MediaPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
-            MediaPlayer.NaturalDurationChanged += OnNaturalDurationChanged;
-            MediaPlayer.PositionChanged += OnPositionChanged;
-            MediaPlayer.ChapterChanged += OnChapterChanged;
-            MediaPlayer.MediaEnded += OnEndReached;
-            MediaPlayer.BufferingStarted += OnBufferingStarted;
-            MediaPlayer.BufferingEnded += OnBufferingEnded;
-            MediaPlayer.PlaybackItemChanged += OnPlaybackItemChanged;
-            MediaPlayer.CanSeekChanged += OnCanSeekChanged;
+            SubscribePlayerEvents(MediaPlayer);
+            SyncPreviewStateFromPlayer(MediaPlayer, sourceChanged: true);
 
             if (!_playbackProgressTracker.IsLoaded)
             {
@@ -188,6 +184,31 @@ public sealed partial class SeekBarViewModel :
     {
         normalizedPosition = Math.Clamp(normalizedPosition, 0, 1);
         PreviewTime = (long)(normalizedPosition * Length);
+    }
+
+    /// <summary>
+    /// Attempts to retrieve a cached preview frame stream synchronously for immediate scrubbing feedback.
+    /// </summary>
+    public IRandomAccessStream? TryGetCachedPreviewFrame(TimeSpan position)
+    {
+        return HasVideoPreview ? _videoFramePreviewService.TryGetCachedFrameStream(position) : null;
+    }
+
+    /// <summary>
+    /// Requests a preview frame stream for the specified timeline <paramref name="position"/>.
+    /// </summary>
+    public Task<IRandomAccessStream?> RequestPreviewFrameAsync(
+        TimeSpan position,
+        uint maxWidth = TimelinePreviewHelper.DefaultMaxWidth,
+        uint maxHeight = TimelinePreviewHelper.DefaultMaxHeight,
+        CancellationToken cancellationToken = default)
+    {
+        if (!HasVideoPreview)
+        {
+            return Task.FromResult<IRandomAccessStream?>(null);
+        }
+
+        return _videoFramePreviewService.GetFrameStreamAsync(position, maxWidth, maxHeight, cancellationToken);
     }
 
     /// <summary>
@@ -345,11 +366,85 @@ public sealed partial class SeekBarViewModel :
         }
     }
 
+    private void SubscribePlayerEvents(IMediaPlayer player)
+    {
+        player.PlaybackStateChanged += OnPlaybackStateChanged;
+        player.NaturalDurationChanged += OnNaturalDurationChanged;
+        player.NaturalVideoSizeChanged += OnNaturalVideoSizeChanged;
+        player.PositionChanged += OnPositionChanged;
+        player.ChapterChanged += OnChapterChanged;
+        player.MediaEnded += OnEndReached;
+        player.BufferingStarted += OnBufferingStarted;
+        player.BufferingEnded += OnBufferingEnded;
+        player.PlaybackItemChanged += OnPlaybackItemChanged;
+        player.CanSeekChanged += OnCanSeekChanged;
+    }
+
+    private void UnsubscribePlayerEvents(IMediaPlayer player)
+    {
+        player.PlaybackStateChanged -= OnPlaybackStateChanged;
+        player.NaturalDurationChanged -= OnNaturalDurationChanged;
+        player.NaturalVideoSizeChanged -= OnNaturalVideoSizeChanged;
+        player.PositionChanged -= OnPositionChanged;
+        player.ChapterChanged -= OnChapterChanged;
+        player.MediaEnded -= OnEndReached;
+        player.BufferingStarted -= OnBufferingStarted;
+        player.BufferingEnded -= OnBufferingEnded;
+        player.PlaybackItemChanged -= OnPlaybackItemChanged;
+        player.CanSeekChanged -= OnCanSeekChanged;
+    }
+
+    private void SyncPreviewStateFromPlayer(IMediaPlayer player, bool sourceChanged)
+    {
+        IMediaSource? source = player.PlaybackItem?.Source;
+        TimeSpan duration = player.NaturalDuration;
+        uint width = player.NaturalVideoWidth;
+        uint height = player.NaturalVideoHeight;
+
+        if (sourceChanged)
+        {
+            _videoFramePreviewService.Prepare(source, duration, width, height);
+        }
+        else
+        {
+            _videoFramePreviewService.UpdateMetadata(duration, width, height);
+        }
+
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (sourceChanged)
+            {
+                PreviewMediaVersion++;
+            }
+
+            if (duration > TimeSpan.Zero)
+            {
+                Length = duration.TotalMilliseconds;
+            }
+
+            IsSeekable = player.CanSeek;
+            PreviewVideoWidth = width;
+            PreviewVideoHeight = height;
+            HasVideoPreview = width > 0 && height > 0 && source is IFileMediaSource && duration > TimeSpan.Zero && player.CanSeek;
+        });
+    }
+
+    private void OnNaturalVideoSizeChanged(IMediaPlayer sender, EventArgs args)
+    {
+        SyncPreviewStateFromPlayer(sender, sourceChanged: false);
+    }
+
     private void OnCanSeekChanged(IMediaPlayer sender, EventArgs args)
     {
+        _videoFramePreviewService.UpdateMetadata(sender.NaturalDuration, sender.NaturalVideoWidth, sender.NaturalVideoHeight);
         _dispatcherQueue.TryEnqueue(() =>
         {
             IsSeekable = sender.CanSeek;
+            HasVideoPreview = sender.NaturalVideoWidth > 0 &&
+                              sender.NaturalVideoHeight > 0 &&
+                              sender.PlaybackItem?.Source is IFileMediaSource &&
+                              sender.NaturalDuration > TimeSpan.Zero &&
+                              sender.CanSeek;
         });
     }
 
@@ -371,21 +466,39 @@ public sealed partial class SeekBarViewModel :
         _seekTimer.Stop();
         if (sender.PlaybackItem == null)
         {
+            _videoFramePreviewService.Prepare(null, TimeSpan.Zero, 0, 0);
             _dispatcherQueue.TryEnqueue(() =>
             {
                 IsSeekable = false;
                 Time = 0;
                 CurrentChapterCue = null;
                 Chapters = [];
+                HasVideoPreview = false;
+                PreviewVideoWidth = 0;
+                PreviewVideoHeight = 0;
+                PreviewMediaVersion++;
             });
         }
         else
         {
+            _videoFramePreviewService.Prepare(
+                sender.PlaybackItem.Source,
+                sender.NaturalDuration,
+                sender.NaturalVideoWidth,
+                sender.NaturalVideoHeight);
             _dispatcherQueue.TryEnqueue(() =>
             {
                 Time = 0;
                 CurrentChapterCue = null;
                 Chapters = [];
+                HasVideoPreview = sender.NaturalVideoWidth > 0 &&
+                                  sender.NaturalVideoHeight > 0 &&
+                                  sender.PlaybackItem.Source is IFileMediaSource &&
+                                  sender.NaturalDuration > TimeSpan.Zero &&
+                                  sender.CanSeek;
+                PreviewVideoWidth = sender.NaturalVideoWidth;
+                PreviewVideoHeight = sender.NaturalVideoHeight;
+                PreviewMediaVersion++;
             });
         }
     }
@@ -428,10 +541,18 @@ public sealed partial class SeekBarViewModel :
     {
         // Natural duration can fluctuate during playback
         // Do not rely on this event to detect media changes
+        _videoFramePreviewService.UpdateMetadata(sender.NaturalDuration, sender.NaturalVideoWidth, sender.NaturalVideoHeight);
         _dispatcherQueue.TryEnqueue(() =>
         {
             Length = sender.NaturalDuration.TotalMilliseconds;
             IsSeekable = sender.CanSeek;
+            PreviewVideoWidth = sender.NaturalVideoWidth;
+            PreviewVideoHeight = sender.NaturalVideoHeight;
+            HasVideoPreview = sender.NaturalVideoWidth > 0 &&
+                              sender.NaturalVideoHeight > 0 &&
+                              sender.PlaybackItem?.Source is IFileMediaSource &&
+                              sender.NaturalDuration > TimeSpan.Zero &&
+                              sender.CanSeek;
             UpdateChapters(sender.PlaybackItem?.Chapters);
         });
     }
