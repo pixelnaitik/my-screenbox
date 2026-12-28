@@ -35,6 +35,9 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
     private const int MaxExactCachedFrames = 24;
     private const int MaxDiskCacheFolders = 30;
     private const long MaxDiskCacheBytes = 50L * 1024L * 1024L;
+    private const int SuspectedSolidBlackByteThreshold = 4096;
+    private const int MaxBlackVlcFramesToSkip = 8;
+    private const int MediaCompositionBlackFallbackLimit = 2;
     private const string DiskCacheFolderName = "TimelinePreviews";
     private const string PreviewFalMetadata = "preview";
     private const uint DefaultTargetWidth = TimelinePreviewHelper.DefaultMaxWidth;
@@ -62,6 +65,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
     private MediaComposition? _composition;
     private MediaClip? _clip;
     private bool _mediaCompositionFailed;
+    private int _mediaCompositionBlackFallbackCount;
 
     // Isolated headless LibVLC fallback state (lazily created only if MediaComposition fails)
     private LibVLC? _previewLibVlc;
@@ -75,12 +79,15 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
     private unsafe void* _vlcBufferPtr;
     private readonly object _vlcFrameLock = new();
     private byte[]? _vlcLatestFrameBytes;
+    private byte[]? _vlcLastBlackFrameBytes;
+    private int _vlcSkipBlackFramesRemaining;
     private bool _vlcAcceptFrame;
     private TaskCompletionSource<bool>? _vlcFrameReadyTcs;
     private MediaPlayer.LibVLCVideoLockCb? _lockCallback;
     private MediaPlayer.LibVLCVideoDisplayCb? _displayCallback;
 
     private readonly record struct CacheEntry(long BucketIndex, byte[] Bytes);
+    private readonly record struct ExtractedFrame(byte[] Bytes, bool IsBlack);
 
     public VideoFramePreviewService(IFilesService filesService, ILogger<VideoFramePreviewService> logger)
     {
@@ -123,6 +130,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         _videoWidth = videoWidth;
         _videoHeight = videoHeight;
         _mediaCompositionFailed = false;
+        _mediaCompositionBlackFallbackCount = 0;
         _vlcFallbackFailed = false;
 
         ClearCache();
@@ -255,14 +263,14 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                     return null;
                 }
 
-                if (diskBytes is not null)
+                if (diskBytes is not null && !await IsLikelySolidBlackImageAsync(diskBytes, cancellationToken).ConfigureAwait(false))
                 {
                     AddToCache(bucketIndex, diskBytes);
                     return CreateStreamFromBytes(diskBytes);
                 }
             }
 
-            byte[]? frameBytes = await ExtractFrameBytesAsync(
+            ExtractedFrame? frame = await ExtractFrameAsync(
                 fileSource,
                 bucketTime,
                 maxWidth,
@@ -271,18 +279,19 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 requestGeneration,
                 cancellationToken).ConfigureAwait(false);
 
-            if (frameBytes is null || frameBytes.Length == 0 || requestGeneration != Volatile.Read(ref _generation))
+            if (frame is not { Bytes.Length: > 0 } extracted || requestGeneration != Volatile.Read(ref _generation))
             {
                 return null;
             }
 
-            AddToCache(bucketIndex, frameBytes);
-            if (_diskCacheKey is { } activeKey)
+            AddToCache(bucketIndex, extracted.Bytes);
+            if (!extracted.IsBlack && _diskCacheKey is { } activeKey)
             {
-                _ = Task.Run(() => TryWriteToDiskCache(activeKey, bucketIndex, frameBytes));
+                byte[] persistBytes = extracted.Bytes;
+                _ = Task.Run(() => TryWriteToDiskCache(activeKey, bucketIndex, persistBytes));
             }
 
-            return CreateStreamFromBytes(frameBytes);
+            return CreateStreamFromBytes(extracted.Bytes);
         }
         catch (OperationCanceledException)
         {
@@ -321,7 +330,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         int requestGeneration = Volatile.Read(ref _generation);
         bool acquired = false;
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(2500));
         try
         {
             await _decodeGate.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -338,7 +347,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 return CreateStreamFromBytes(cached);
             }
 
-            byte[]? frameBytes = await ExtractFrameBytesAsync(
+            ExtractedFrame? frame = await ExtractFrameAsync(
                 fileSource,
                 clamped,
                 maxWidth,
@@ -347,13 +356,18 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 requestGeneration,
                 timeoutCts.Token).ConfigureAwait(false);
 
-            if (frameBytes is null || frameBytes.Length == 0 || timeoutCts.IsCancellationRequested || requestGeneration != Volatile.Read(ref _generation))
+            if (frame is not { Bytes.Length: > 0 } extracted || timeoutCts.IsCancellationRequested || requestGeneration != Volatile.Read(ref _generation))
             {
                 return null;
             }
 
-            AddToExactCache(exactSlot, frameBytes);
-            return CreateStreamFromBytes(frameBytes);
+            if (extracted.IsBlack)
+            {
+                return null;
+            }
+
+            AddToExactCache(exactSlot, extracted.Bytes);
+            return CreateStreamFromBytes(extracted.Bytes);
         }
         catch (OperationCanceledException)
         {
@@ -591,7 +605,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         }
     }
 
-    private async Task<byte[]?> ExtractFrameBytesAsync(
+    private async Task<ExtractedFrame?> ExtractFrameAsync(
         IFileMediaSource fileSource,
         TimeSpan targetTime,
         uint maxWidth,
@@ -600,9 +614,11 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         int generation,
         CancellationToken cancellationToken)
     {
+        ExtractedFrame? blackFallback = null;
+
         if (!_mediaCompositionFailed)
         {
-            byte[]? mfBytes = await TryExtractWithMediaCompositionAsync(
+            ExtractedFrame? mfFrame = await TryExtractWithMediaCompositionAsync(
                 fileSource,
                 targetTime,
                 maxWidth,
@@ -610,27 +626,67 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 exactFrame,
                 generation,
                 cancellationToken).ConfigureAwait(false);
-            if (mfBytes is not null)
+            if (mfFrame is { } mf)
             {
-                return mfBytes;
+                if (!mf.IsBlack)
+                {
+                    _mediaCompositionBlackFallbackCount = 0;
+                    return mf;
+                }
+
+                // Some containers/codecs silently return solid-black frames for NearestKeyFrame.
+                // Retry once with NearestFrame before falling back to software LibVLC decoding.
+                if (!exactFrame && !cancellationToken.IsCancellationRequested && generation == Volatile.Read(ref _generation))
+                {
+                    ExtractedFrame? exactMf = await TryExtractWithMediaCompositionAsync(
+                        fileSource,
+                        targetTime,
+                        maxWidth,
+                        maxHeight,
+                        exactFrame: true,
+                        generation,
+                        cancellationToken).ConfigureAwait(false);
+                    if (exactMf is { } refined && !refined.IsBlack)
+                    {
+                        _mediaCompositionBlackFallbackCount = 0;
+                        return refined;
+                    }
+                }
+
+                blackFallback = mf;
             }
         }
 
         if (!_vlcFallbackFailed && !cancellationToken.IsCancellationRequested && generation == Volatile.Read(ref _generation))
         {
-            return await TryExtractWithLibVlcAsync(
+            ExtractedFrame? vlcFrame = await TryExtractWithLibVlcAsync(
                 fileSource,
                 targetTime,
                 maxWidth,
                 maxHeight,
+                exactFrame,
                 generation,
                 cancellationToken).ConfigureAwait(false);
+            if (vlcFrame is { } vlc)
+            {
+                if (!vlc.IsBlack)
+                {
+                    if (blackFallback is not null && ++_mediaCompositionBlackFallbackCount >= MediaCompositionBlackFallbackLimit)
+                    {
+                        _mediaCompositionFailed = true;
+                    }
+
+                    return vlc;
+                }
+
+                blackFallback ??= vlc;
+            }
         }
 
-        return null;
+        return blackFallback;
     }
 
-    private async Task<byte[]?> TryExtractWithMediaCompositionAsync(
+    private async Task<ExtractedFrame?> TryExtractWithMediaCompositionAsync(
         IFileMediaSource fileSource,
         TimeSpan targetTime,
         uint maxWidth,
@@ -700,7 +756,14 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 return null;
             }
 
-            return await ReadAllBytesAsync(imageStream, cancellationToken).ConfigureAwait(false);
+            byte[] bytes = await ReadAllBytesAsync(imageStream, cancellationToken).ConfigureAwait(false);
+            if (bytes.Length == 0)
+            {
+                return null;
+            }
+
+            bool isBlack = await IsLikelySolidBlackImageAsync(bytes, cancellationToken).ConfigureAwait(false);
+            return new ExtractedFrame(bytes, isBlack);
         }
         catch (OperationCanceledException)
         {
@@ -717,11 +780,12 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         }
     }
 
-    private async Task<byte[]?> TryExtractWithLibVlcAsync(
+    private async Task<ExtractedFrame?> TryExtractWithLibVlcAsync(
         IFileMediaSource fileSource,
         TimeSpan bucketTime,
         uint maxWidth,
         uint maxHeight,
+        bool exactFrame,
         int generation,
         CancellationToken cancellationToken)
     {
@@ -734,7 +798,17 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 maxWidth,
                 maxHeight);
 
-            EnsureVlcPreviewPlayer(targetWidth, targetHeight);
+            try
+            {
+                EnsureVlcPreviewPlayer(targetWidth, targetHeight);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Failed to initialize headless LibVLC preview decoder.");
+                _vlcFallbackFailed = true;
+                return null;
+            }
+
             if (_previewLibVlc is null || _previewPlayer is null)
             {
                 return null;
@@ -757,11 +831,20 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
             TaskCompletionSource<bool> frameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             bool seeking = false;
+            long previousMs = 0;
             if (targetMs >= 500)
             {
+                long tightToleranceMs = exactFrame ? 1000 : 2500;
                 timeHandler = (_, args) =>
                 {
-                    if (Volatile.Read(ref seeking) && Math.Abs(args.Time - targetMs) <= 450)
+                    if (!Volatile.Read(ref seeking))
+                    {
+                        return;
+                    }
+
+                    long diff = Math.Abs(args.Time - targetMs);
+                    bool timeMoved = Math.Abs(args.Time - previousMs) >= 150;
+                    if (diff <= 450 || (timeMoved && diff <= tightToleranceMs))
                     {
                         seekReachedTcs.TrySetResult(true);
                     }
@@ -773,6 +856,8 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
             {
                 _vlcAcceptFrame = false;
                 _vlcLatestFrameBytes = null;
+                _vlcLastBlackFrameBytes = null;
+                _vlcSkipBlackFramesRemaining = MaxBlackVlcFramesToSkip;
                 _vlcFrameReadyTcs = frameTcs;
             }
 
@@ -790,33 +875,41 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 _previewPlayer.SetPause(false);
             }
 
-            bool ready = await WaitForSeekableAsync(_previewPlayer, TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+            bool ready = await WaitForSeekableAsync(_previewPlayer, TimeSpan.FromSeconds(2.5), cancellationToken).ConfigureAwait(false);
             if (!ready || generation != Volatile.Read(ref _generation))
             {
                 return null;
             }
 
             // Ignore clock events from the previous preview when reusing a paused decoder.
+            previousMs = _previewPlayer.Time;
             Volatile.Write(ref seeking, true);
             _previewPlayer.Time = targetMs;
 
             if (targetMs >= 500)
             {
                 using CancellationTokenSource seekTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                seekTimeout.CancelAfter(TimeSpan.FromMilliseconds(900));
+                seekTimeout.CancelAfter(TimeSpan.FromMilliseconds(exactFrame ? 1200 : 1500));
                 try
                 {
                     await using CancellationTokenRegistration seekReg = seekTimeout.Token.Register(() => seekReachedTcs.TrySetResult(false));
-                    if (!await seekReachedTcs.Task.ConfigureAwait(false))
+                    bool reached = await seekReachedTcs.Task.ConfigureAwait(false);
+                    if (!reached)
                     {
-                        _previewPlayer.SetPause(true);
-                        return null;
+                        // Long-GOP streams snap to the preceding keyframe several seconds earlier; accept if close enough.
+                        long currentDiff = Math.Abs(_previewPlayer.Time - targetMs);
+                        if (currentDiff > 10_000)
+                        {
+                            _previewPlayer.SetPause(true);
+                            return null;
+                        }
                     }
                 }
                 catch (OperationCanceledException)
                 {
                     if (cancellationToken.IsCancellationRequested)
                     {
+                        _previewPlayer.SetPause(true);
                         return null;
                     }
                 }
@@ -831,14 +924,41 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
             await using CancellationTokenRegistration registration = timeoutCts.Token.Register(() => frameTcs.TrySetCanceled());
 
-            await frameTcs.Task.ConfigureAwait(false);
+            bool timedOut = false;
+            try
+            {
+                await frameTcs.Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                timedOut = true;
+            }
+
             _previewPlayer.SetPause(true);
 
             byte[]? bgraBytes;
+            bool isBlack;
             lock (_vlcFrameLock)
             {
-                bgraBytes = _vlcLatestFrameBytes;
+                _vlcAcceptFrame = false;
+                if (_vlcLatestFrameBytes is not null)
+                {
+                    bgraBytes = _vlcLatestFrameBytes;
+                    isBlack = TimelinePreviewHelper.IsSolidBlackBgra(bgraBytes);
+                }
+                else if (timedOut && _vlcLastBlackFrameBytes is not null)
+                {
+                    bgraBytes = _vlcLastBlackFrameBytes;
+                    isBlack = true;
+                }
+                else
+                {
+                    bgraBytes = null;
+                    isBlack = true;
+                }
+
                 _vlcLatestFrameBytes = null;
+                _vlcLastBlackFrameBytes = null;
                 _vlcFrameReadyTcs = null;
             }
 
@@ -847,7 +967,8 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 return null;
             }
 
-            return await EncodeBgraToPngAsync(bgraBytes, _vlcBufferWidth, _vlcBufferHeight, cancellationToken).ConfigureAwait(false);
+            byte[] pngBytes = await EncodeBgraToPngAsync(bgraBytes, _vlcBufferWidth, _vlcBufferHeight, cancellationToken).ConfigureAwait(false);
+            return pngBytes.Length > 0 ? new ExtractedFrame(pngBytes, isBlack) : null;
         }
         catch (OperationCanceledException)
         {
@@ -857,7 +978,6 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Headless LibVLC preview extraction failed.");
-            _vlcFallbackFailed = true;
             _previewPlayer?.Stop();
             return null;
         }
@@ -884,6 +1004,8 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                     "--no-spu",
                     "--no-video-title-show",
                     "--ignore-config",
+                    "--avcodec-hw=none",
+                    "--vout=vmem",
                     "--verbose=0",
                 ]);
         }
@@ -912,7 +1034,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
 
         if (!string.IsNullOrEmpty(fileSource.Path) && File.Exists(fileSource.Path))
         {
-            return new Media(_previewLibVlc, fileSource.Path, FromType.FromPath, [":no-audio", ":no-sub-autodetect-file"]);
+            return new Media(_previewLibVlc, fileSource.Path, FromType.FromPath, [":no-audio", ":no-sub-autodetect-file", ":avcodec-hw=none"]);
         }
 
         StorageFile? file = await _filesService.ResolveFileAsync(fileSource).ConfigureAwait(false);
@@ -923,7 +1045,7 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
 
         string token = StorageApplicationPermissions.FutureAccessList.Add(file, PreviewFalMetadata);
         _previewFalToken = token;
-        return new Media(_previewLibVlc, "winrt://" + token, FromType.FromLocation, [":no-audio", ":no-sub-autodetect-file"]);
+        return new Media(_previewLibVlc, "winrt://" + token, FromType.FromLocation, [":no-audio", ":no-sub-autodetect-file", ":avcodec-hw=none"]);
     }
 
     private unsafe bool HasVlcBuffer() => _vlcBufferPtr is not null;
@@ -992,6 +1114,13 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
                 }
             }
 
+            if (TimelinePreviewHelper.IsSolidBlackBgra(copy) && _vlcSkipBlackFramesRemaining > 0)
+            {
+                _vlcSkipBlackFramesRemaining--;
+                _vlcLastBlackFrameBytes = copy;
+                return;
+            }
+
             _vlcLatestFrameBytes = copy;
             _vlcAcceptFrame = false;
             tcs = _vlcFrameReadyTcs;
@@ -1010,9 +1139,9 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         DateTime deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
         {
-            if (player.Length > 0 && player.State is VLCState.Playing or VLCState.Paused)
+            if (player.Length > 0 && player.IsSeekable)
             {
-                return player.IsSeekable;
+                return true;
             }
 
             if (player.State == VLCState.Error)
@@ -1024,6 +1153,40 @@ public sealed partial class VideoFramePreviewService : IVideoFramePreviewService
         }
 
         return player.Length > 0 && player.IsSeekable;
+    }
+
+    private static async Task<bool> IsLikelySolidBlackImageAsync(byte[] imageBytes, CancellationToken cancellationToken)
+    {
+        if (imageBytes.Length == 0)
+        {
+            return true;
+        }
+
+        if (imageBytes.Length >= SuspectedSolidBlackByteThreshold)
+        {
+            return false;
+        }
+
+        try
+        {
+            using IRandomAccessStream stream = CreateStreamFromBytes(imageBytes);
+            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream).AsTask(cancellationToken).ConfigureAwait(false);
+            PixelDataProvider pixelData = await decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Ignore,
+                new BitmapTransform(),
+                ExifOrientationMode.IgnoreExifOrientation,
+                ColorManagementMode.DoNotColorManage).AsTask(cancellationToken).ConfigureAwait(false);
+            return TimelinePreviewHelper.IsSolidBlackBgra(pixelData.DetachPixelData());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static async Task<byte[]> ReadAllBytesAsync(IRandomAccessStream stream, CancellationToken cancellationToken)

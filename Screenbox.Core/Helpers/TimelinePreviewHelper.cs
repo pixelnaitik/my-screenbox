@@ -148,10 +148,36 @@ public static class TimelinePreviewHelper
     /// </summary>
     public static string ComputeDiskCacheKey(string location, ulong fileSize, long modifiedTicks)
     {
-        // Version prefix invalidates stale bucket indices created under older quantization intervals.
-        string raw = $"v2|{location.ToLowerInvariant()}|{fileSize}|{modifiedTicks}";
+        // Version prefix invalidates stale entries (e.g., older buckets or cached blank frames).
+        string raw = $"v3|{location.ToLowerInvariant()}|{fileSize}|{modifiedTicks}";
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash)[..16].ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when every pixel in the tightly packed BGRA buffer is
+    /// effectively black (each RGB channel at or below <paramref name="maxChannelThreshold"/>).
+    /// Alpha bytes are ignored.
+    /// </summary>
+    public static bool IsSolidBlackBgra(ReadOnlySpan<byte> bgraBytes, byte maxChannelThreshold = 8)
+    {
+        if (bgraBytes.Length < 4)
+        {
+            return true;
+        }
+
+        int pixelLimit = bgraBytes.Length - (bgraBytes.Length % 4);
+        for (int i = 0; i < pixelLimit; i += 4)
+        {
+            if (bgraBytes[i] > maxChannelThreshold ||
+                bgraBytes[i + 1] > maxChannelThreshold ||
+                bgraBytes[i + 2] > maxChannelThreshold)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

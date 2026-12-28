@@ -116,4 +116,15 @@ public class TimelinePreviewHelperTests
         await Assert.That(TimelinePreviewHelper.FindChapterTitle(chapters, TimeSpan.FromMinutes(12))).IsEqualTo("Credits");
         await Assert.That(TimelinePreviewHelper.FindChapterTitle(Array.Empty<Windows.Media.Core.ChapterCue>(), TimeSpan.FromMinutes(1))).IsNull();
     }
+
+    [Test]
+    public async Task IsSolidBlackBgra_DetectsSolidBlackAndIgnoresAlpha()
+    {
+        byte[] allBlackWithOpaqueAlpha = [0, 0, 0, 255, 4, 2, 8, 255];
+        byte[] withVisiblePixel = [0, 0, 0, 255, 0, 0, 25, 255];
+
+        await Assert.That(TimelinePreviewHelper.IsSolidBlackBgra(ReadOnlySpan<byte>.Empty)).IsTrue();
+        await Assert.That(TimelinePreviewHelper.IsSolidBlackBgra(allBlackWithOpaqueAlpha)).IsTrue();
+        await Assert.That(TimelinePreviewHelper.IsSolidBlackBgra(withVisiblePixel)).IsFalse();
+    }
 }
