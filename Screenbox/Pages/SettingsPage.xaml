@@ -687,7 +687,7 @@
                         </ctc:SettingsCard>
                         <ctc:SettingsCard
                             x:Name="SettingsImportVisualsCard"
-                            AutomationProperties.Name="{x:Bind SettingsImportVisualsCard.Header}"
+                            AutomationProperties.Name="{x:Bind strings:Resources.SettingsImportVisualsHeader}"
                             Description="{x:Bind strings:Resources.SettingsImportVisualsDescription}"
                             Header="{x:Bind strings:Resources.SettingsImportVisualsHeader}">
                             <Button Command="{x:Bind AudioVisualSelector.ViewModel.BrowseVisualizerCommand}" Content="{x:Bind strings:Resources.BrowseFiles}" />
@@ -695,7 +695,7 @@
                     </ctc:SettingsExpander.Items>
                     <ctc:SettingsExpander.ItemsFooter>
                         <ctc:SettingsCard
-                            AutomationProperties.Name="{x:Bind SettingsRelatedLinksText.Text}"
+                            AutomationProperties.Name="{x:Bind strings:Resources.RelatedLinks}"
                             ContentAlignment="Left"
                             Style="{StaticResource LinksSettingsExpanderItemStyle}">
                             <Grid ColumnSpacing="12">
@@ -898,7 +898,7 @@
                     <ctc:SettingsExpander.Items>
                         <ctc:SettingsCard
                             x:Name="SettingsGlobalArgumentsCard"
-                            AutomationProperties.Name="{x:Bind SettingsGlobalArgumentsCard.Header}"
+                            AutomationProperties.Name="{x:Bind strings:Resources.SettingsGlobalArgumentsHeader}"
                             Description="{x:Bind strings:Resources.SettingsGlobalArgumentsDescription}"
                             Header="{x:Bind strings:Resources.SettingsGlobalArgumentsHeader}"
                             IsEnabled="{x:Bind AdvancedModeToggleSwitch.IsOn, Mode=OneWay}">
@@ -955,7 +955,7 @@
                     <ctc:SettingsExpander.Items>
                         <ctc:SettingsCard
                             x:Name="SettingsClearRecentCard"
-                            AutomationProperties.Name="{x:Bind SettingsClearRecentCard.Header}"
+                            AutomationProperties.Name="{x:Bind strings:Resources.SettingsClearRecentHeader}"
                             Header="{x:Bind strings:Resources.SettingsClearRecentHeader}">
                             <Button
                                 MinWidth="{StaticResource SettingsCardButtonMinWidth}"

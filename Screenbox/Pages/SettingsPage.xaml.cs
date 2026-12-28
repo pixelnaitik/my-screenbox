@@ -47,14 +47,19 @@ public sealed partial class SettingsPage : Page
 
     private static readonly string[] _languageOptions = [SystemDefaultLanguage, .. ApplicationLanguages.ManifestLanguages];
 
+    private readonly Flyout _editSpeedPresetFlyout;
     private PlaybackSpeedPresetItem? _editingPreset;
 
+    [DynamicWindowsRuntimeCast(typeof(Flyout))]
     public SettingsPage()
     {
         this.InitializeComponent();
         DataContext = Ioc.Default.GetRequiredService<SettingsPageViewModel>();
         Common = Ioc.Default.GetRequiredService<CommonViewModel>();
 
+        // Materialize the deferred resource before the page initializes compiled bindings
+        // for its named NumberBox and buttons, including their automation labels.
+        _editSpeedPresetFlyout = (Flyout)Resources["EditSpeedPresetFlyout"];
         BuildShortcutSettings();
         var helpText = Strings.Resources.VlcCommandLineHelpText;
         VlcCommandLineHelpTextParts = helpText.Contains("{0}")
@@ -247,7 +252,6 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    [DynamicWindowsRuntimeCast(typeof(Flyout))]
     private void EditSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: PlaybackSpeedPresetItem item } anchor || item.IsDefault)
@@ -261,8 +265,7 @@ public sealed partial class SettingsPage : Page
         EditSpeedPresetErrorText.Text = string.Empty;
         EditSpeedPresetErrorText.Visibility = Visibility.Collapsed;
 
-        Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
-        flyout.ShowAt(anchor);
+        _editSpeedPresetFlyout.ShowAt(anchor);
     }
 
     private void EditSpeedPresetNumberBox_OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -279,15 +282,12 @@ public sealed partial class SettingsPage : Page
         SaveEditSpeedPreset();
     }
 
-    [DynamicWindowsRuntimeCast(typeof(Flyout))]
     private void CancelEditSpeedPresetButton_OnClick(object sender, RoutedEventArgs e)
     {
         _editingPreset = null;
-        Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
-        flyout.Hide();
+        _editSpeedPresetFlyout.Hide();
     }
 
-    [DynamicWindowsRuntimeCast(typeof(Flyout))]
     private void SaveEditSpeedPreset()
     {
         if (_editingPreset is null)
@@ -317,8 +317,7 @@ public sealed partial class SettingsPage : Page
         if (ViewModel.UpdatePlaybackSpeedPreset(_editingPreset, candidate))
         {
             _editingPreset = null;
-            Flyout flyout = (Flyout)Resources["EditSpeedPresetFlyout"];
-            flyout.Hide();
+            _editSpeedPresetFlyout.Hide();
         }
         else
         {
