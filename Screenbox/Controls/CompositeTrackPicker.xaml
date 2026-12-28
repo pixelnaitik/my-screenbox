@@ -31,7 +31,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid Width="224">
+    <Grid Width="268">
         <!--#region Composite-->
         <StackPanel x:Name="CompositePanel" Orientation="Vertical">
             <!--  Video tracks  -->
@@ -141,10 +141,23 @@
                     </Grid>
                 </ListView.Header>
                 <ListView.Footer>
-                    <ListViewItem
-                        Content="{x:Bind strings:Resources.AddSubtitle}"
-                        KeyUp="AddSubtitleListViewFooterItem_OnKeyUp"
-                        Tapped="AddSubtitleListViewFooterItem_OnTapped" />
+                    <StackPanel Spacing="2">
+                        <MenuFlyoutSeparator IsTabStop="False" />
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,10"
+                                Click="FindOnline_OnClick" Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE721;" FontSize="16" />
+                                <TextBlock Text="{x:Bind strings:Resources.FindOnlineSubtitles}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,10"
+                                Command="{x:Bind ViewModel.AddSubtitleCommand}" Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE8E5;" FontSize="16" />
+                                <TextBlock Text="{x:Bind strings:Resources.OpenSubtitleFile}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </ListView.Footer>
             </ListView>
         </StackPanel>

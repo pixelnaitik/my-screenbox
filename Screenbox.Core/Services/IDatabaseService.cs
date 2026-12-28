@@ -66,6 +66,9 @@ public interface IDatabaseService
     /// <summary>Clears all recent entries.</summary>
     Task ClearRecentEntriesAsync();
 
+    /// <summary>Lists media locations with at least one bookmark in one query.</summary>
+    Task<HashSet<string>> GetBookmarkedLocationsAsync();
+
     /// <summary>Loads all durable bookmarks for the specified media location ordered by timestamp.</summary>
     Task<List<MediaBookmark>> GetBookmarksAsync(string location);
 

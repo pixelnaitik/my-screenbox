@@ -65,6 +65,44 @@ public sealed partial class CompositeTrackPickerViewModel : ObservableRecipient,
     [ObservableProperty]
     public partial TrackPickerDisplayMode DisplayMode { get; set; } = TrackPickerDisplayMode.Composite;
 
+    private WeakReference<IPlaybackItem>? _lastOnlineItem;
+
+    public bool HasOnlineSubtitle => _lastOnlineItem is not null && _lastOnlineItem.TryGetTarget(out var last) &&
+        ReferenceEquals(last, CurrentPlaybackItem);
+
+    public IPlaybackItem? CurrentPlaybackItem => MediaPlayer?.PlaybackItem;
+
+    public string PreferredLanguage
+    {
+        get
+        {
+            string tag = _playbackSettings.SubtitleLanguage.Split(',')[0].Split('-')[0];
+            if (LanguageHelper.TryConvertISO6392ToISO6391(tag, out string code)) return code;
+            return tag.Length == 2 ? tag : LanguageHelper.GetPreferredLanguage().Split('-')[0];
+        }
+    }
+
+    public async Task<bool> LoadOnlineSubtitleAsync(IPlaybackItem item, SubtitleMatch match, string key,
+        string language, CancellationToken token)
+    {
+        var (bytes, extension) = await _onlineSubtitles.DownloadAsync(match, key, token);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(item, CurrentPlaybackItem)) return false;
+        StorageFile file = await ApplicationData.Current.TemporaryFolder.CreateFileAsync(
+            $"SubDL.{language}{extension}", CreationCollisionOption.GenerateUniqueName);
+        await FileIO.WriteBytesAsync(file, bytes);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(item, CurrentPlaybackItem)) return false;
+        item.SubtitleTracks.AddExternalSubtitle(file, true);
+        _lastOnlineItem = new WeakReference<IPlaybackItem>(item);
+        Messenger.Send(new NotificationMessage(NotificationLevel.Success, NotificationKind.SubtitleAdded, message: match.Release));
+        return true;
+    }
+
+    public Task<IReadOnlyList<SubtitleMatch>> SearchOnlineAsync(string filename, string language, string key, CancellationToken token)
+        => _onlineSubtitles.SearchAsync(filename, language, key, token);
+
+    private readonly OnlineSubtitleService _onlineSubtitles;
     private readonly IFilesService _filesService;
     private readonly ISubtitleService _subtitleService;
     private readonly PlaybackSettingsContext _playbackSettings;
@@ -91,10 +129,12 @@ public sealed partial class CompositeTrackPickerViewModel : ObservableRecipient,
         PlayerContext playerContext,
         IFilesService filesService,
         ISubtitleService subtitleService,
+        OnlineSubtitleService onlineSubtitles,
         PlaybackSettingsContext playbackSettings)
     {
         _filesService = filesService;
         _subtitleService = subtitleService;
+        _onlineSubtitles = onlineSubtitles;
         _playbackSettings = playbackSettings;
         _playerContext = playerContext;
         DisplayMode = TrackPickerDisplayMode.Composite;

@@ -22,6 +22,23 @@ public sealed partial class MediaViewModel : ObservableRecipient, IMediaPlayback
 
     public IMediaSource Source { get; }
 
+    private EpisodeInfo? _episode;
+    private bool _episodeParsed;
+
+    public EpisodeInfo? Episode
+    {
+        get
+        {
+            if (!_episodeParsed && MediaType == MediaPlaybackType.Video)
+            {
+                _episode = EpisodeInfo.Parse(Source.Name, (Source as IFileMediaSource)?.Path);
+                _episodeParsed = true;
+            }
+
+            return _episode;
+        }
+    }
+
     public bool IsFromLibrary { get; set; }
 
     public bool DetailsLoaded { get; private set; }

@@ -34,6 +34,9 @@ public sealed partial class PlayerPage : Page
 {
     internal PlayerPageViewModel ViewModel => (PlayerPageViewModel)DataContext;
 
+    private string FormatNextEpisode(int seconds) =>
+        Strings.Resources.NextEpisodeIn(Strings.Resources.SecondsCount(seconds));
+
     private static readonly bool _isArabicLanguage = CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "ar";
 
     private readonly DispatcherQueueTimer _delayFlyoutOpenTimer;

@@ -195,6 +195,41 @@ public sealed partial class PlayQueueCoordinatorTests
     }
 
     [Test]
+    public async Task Series_UsesNumericOrderAndFolderFallback()
+    {
+        var first = new MediaViewModel(new FileMediaSource(@"C:\Orbit\Season 1\S01E02.mkv"));
+        var later = new MediaViewModel(new FileMediaSource(@"C:\Orbit.1x10.mp4"));
+        var other = new MediaViewModel(new FileMediaSource(@"C:\Another.S01E03.mp4"));
+        var ordered = AllVideosPageViewModel.EpisodesFor([later, other, first], "Orbit");
+        await Assert.That(ordered.Length).IsEqualTo(2);
+        await Assert.That(ordered[0]).IsSameReferenceAs(first);
+        await Assert.That(ordered[1]).IsSameReferenceAs(later);
+        await Assert.That(EpisodeInfo.Parse("Film.1920x1080.mkv")).IsNull();
+        await Assert.That(EpisodeInfo.Parse("Orbit Season 2 Episode 1.mp4")!.Follows(later.Episode!)).IsTrue();
+        await Assert.That(other.Episode!.Follows(first.Episode!)).IsFalse();
+    }
+
+    [Test]
+    public async Task NextEpisode_CountdownTracksSeeksAndRespectsCancellation()
+    {
+        var (_, context, player, smtc, messenger) = CreatePlayQueueCoordinator();
+        using var controls = smtc;
+        var first = new MediaViewModel(new FileMediaSource(@"C:\Orbit.S01E01.mkv"));
+        var second = new MediaViewModel(new FileMediaSource(@"C:\Orbit.S01E02.mkv"));
+        player.NaturalDuration = TimeSpan.FromMinutes(20);
+        messenger.Send(new SetQueueMessage(new QueueSession(0, new[] { first, second }), shouldPlay: true));
+        player.RaisePositionChanged(TimeSpan.FromSeconds(1190.2));
+        await Assert.That(context.EpisodeSecondsLeft).IsEqualTo(10);
+        await Assert.That(context.NextEpisodeTitle).IsEqualTo("Orbit · S01E02");
+        player.RaisePositionChanged(TimeSpan.FromSeconds(500));
+        await Assert.That(context.ShowNextEpisode).IsFalse();
+        player.RaisePositionChanged(TimeSpan.FromSeconds(1195));
+        context.CancelNextEpisodeCommand.Execute(null);
+        player.RaisePositionChanged(TimeSpan.FromSeconds(1199));
+        await Assert.That(context.ShowNextEpisode).IsFalse();
+    }
+
+    [Test]
     public async Task ContinueWatching_ReusesQueuedLocationAndConsumesStartOnce()
     {
         var (coordinator, context, _, smtc, messenger) = CreatePlayQueueCoordinator();

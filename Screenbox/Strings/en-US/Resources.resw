@@ -1590,5 +1590,102 @@
   <data name="NoSettingMatches" xml:space="preserve">
     <value>No matching settings</value>
   </data>
+  <data name="FindOnlineSubtitles" xml:space="preserve">
+    <value>Find subtitles online…</value>
+  </data>
+  <data name="OpenSubtitleFile" xml:space="preserve">
+    <value>Open subtitle file…</value>
+  </data>
+  <data name="OnlineSubtitleTitle" xml:space="preserve">
+    <value>Online subtitles</value>
+  </data>
+  <data name="SubtitleFilename" xml:space="preserve">
+    <value>Video filename</value>
+  </data>
+  <data name="OnlineLanguage" xml:space="preserve">
+    <value>Subtitle language</value>
+  </data>
+  <data name="SubdlKey" xml:space="preserve">
+    <value>SubDL API key</value>
+  </data>
+  <data name="SubdlRegister" xml:space="preserve">
+    <value>Get a free SubDL key</value>
+  </data>
+  <data name="SubdlForget" xml:space="preserve">
+    <value>Forget saved key</value>
+  </data>
+  <data name="SubtitleSearchHelp" xml:space="preserve">
+    <value>Search sends the filename and selected language to SubDL. Windows Credential Locker stores your API key after a successful search.</value>
+  </data>
+  <data name="SubdlSearch" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="SubdlAuto" xml:space="preserve">
+    <value>Load a strong match automatically</value>
+  </data>
+  <data name="SubdlSearching" xml:space="preserve">
+    <value>Searching SubDL…</value>
+  </data>
+  <data name="SubdlLoading" xml:space="preserve">
+    <value>Loading subtitles…</value>
+  </data>
+  <data name="SubdlNone" xml:space="preserve">
+    <value>No matches. Try a different language or edit the title and year.</value>
+  </data>
+  <data name="SubdlChoose" xml:space="preserve">
+    <value>Select a release to load its subtitles.</value>
+  </data>
+  <data name="SubdlInvalid" xml:space="preserve">
+    <value>Check your SubDL API key and try again.</value>
+  </data>
+  <data name="SubdlRate" xml:space="preserve">
+    <value>SubDL request limit reached. Try again later.</value>
+  </data>
+  <data name="SubdlFailed" xml:space="preserve">
+    <value>Could not reach SubDL. Check your connection and try again.</value>
+  </data>
+  <data name="SubdlBadFile" xml:space="preserve">
+    <value>Could not load this subtitle. Choose another release with a single SRT, VTT or ASS file.</value>
+  </data>
+  <data name="SubdlChanged" xml:space="preserve">
+    <value>The video changed. Open subtitle search again.</value>
+  </data>
+  <data name="SubdlLocalOnly" xml:space="preserve">
+    <value>Open a video file to search for subtitles.</value>
+  </data>
+  <data name="SubdlMissing" xml:space="preserve">
+    <value>Enter a filename and your SubDL API key.</value>
+  </data>
+  <data name="SubdlVaultError" xml:space="preserve">
+    <value>Windows could not save the key. You can still use it for this search.</value>
+  </data>
+  <data name="VideoCollection" xml:space="preserve">
+    <value>Video collection</value>
+  </data>
+  <data name="TvSeries" xml:space="preserve">
+    <value>TV series</value>
+  </data>
+  <data name="SeriesPicker" xml:space="preserve">
+    <value>Choose a series</value>
+  </data>
+  <data name="RecentlyAddedVideos" xml:space="preserve">
+    <value>Added in the last 30 days</value>
+  </data>
+  <data name="BookmarkedVideos" xml:space="preserve">
+    <value>Bookmarked</value>
+  </data>
+  <data name="NoCollectionVideos" xml:space="preserve">
+    <value>No videos in this collection yet.</value>
+  </data>
+  <data name="CollectionUnavailable" xml:space="preserve">
+    <value>Could not load this collection.</value>
+  </data>
+  <data name="NextEpisodeIn" xml:space="preserve">
+    <value>Next episode in {0}</value>
+    <comment>#Format[String text]</comment>
+  </data>
+  <data name="PlayEpisodeNow" xml:space="preserve">
+    <value>Play now</value>
+  </data>
 </root>
 

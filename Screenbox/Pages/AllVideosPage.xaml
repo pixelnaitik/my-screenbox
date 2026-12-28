@@ -56,6 +56,35 @@
             <GridView.Resources>
                 <commands:BindableCommand x:Key="MediaListViewItemPlayCommand" Command="{x:Bind ViewModel.PlayCommand}" />
             </GridView.Resources>
+            <GridView.Header>
+                <StackPanel Margin="4,0,4,14" Spacing="8">
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        MaxWidth="320"
+                        HorizontalContentAlignment="Stretch"
+                        AutomationProperties.Name="{x:Bind strings:Resources.VideoCollection}"
+                        SelectedIndex="{x:Bind ViewModel.CollectionIndex, Mode=TwoWay}">
+                        <ComboBoxItem Content="{x:Bind strings:Resources.AllVideos}" />
+                        <ComboBoxItem Content="{x:Bind strings:Resources.TvSeries}" />
+                        <ComboBoxItem Content="{x:Bind strings:Resources.RecentlyAddedVideos}" />
+                        <ComboBoxItem Content="{x:Bind strings:Resources.ContinueWatching}" />
+                        <ComboBoxItem Content="{x:Bind strings:Resources.BookmarkedVideos}" />
+                    </ComboBox>
+                    <ComboBox
+                        MaxWidth="320"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{x:Bind strings:Resources.SeriesPicker}"
+                        ItemsSource="{x:Bind ViewModel.SeriesNames, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedSeries, Mode=TwoWay}"
+                        Visibility="{x:Bind ViewModel.IsSeriesView, Mode=OneWay}" />
+                    <TextBlock HorizontalAlignment="Center" Text="{x:Bind strings:Resources.NoCollectionVideos}"
+                               Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
+                    <StackPanel HorizontalAlignment="Center" Spacing="8" Visibility="{x:Bind ViewModel.LoadFailed, Mode=OneWay}">
+                        <TextBlock Text="{x:Bind strings:Resources.CollectionUnavailable}" />
+                        <Button HorizontalAlignment="Center" Content="{x:Bind strings:Resources.RetryPlayback}" Click="{x:Bind ViewModel.UpdateVideos}" />
+                    </StackPanel>
+                </StackPanel>
+            </GridView.Header>
             <GridView.Footer>
                 <Border Height="{x:Bind Common.FooterBottomPaddingHeight, Mode=OneWay}" />
             </GridView.Footer>

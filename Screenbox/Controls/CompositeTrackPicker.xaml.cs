@@ -211,19 +211,10 @@ public sealed partial class CompositeTrackPicker : UserControl
 
     private string FormatSubtitleScale(double scale) => $"{scale * 100:0}%";
 
-    private void AddSubtitleListViewFooterItem_OnTapped(object sender, TappedRoutedEventArgs e)
+    private async void FindOnline_OnClick(object sender, RoutedEventArgs e)
     {
-        ViewModel.AddSubtitleCommand.Execute(null);
-        e.Handled = true;
-    }
-
-    private void AddSubtitleListViewFooterItem_OnKeyUp(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key is not (VirtualKey.Enter or VirtualKey.Space or VirtualKey.GamepadA))
-            return;
-
-        ViewModel.AddSubtitleCommand.Execute(null);
-        e.Handled = true;
+        var dialog = new Dialogs.OnlineSubtitleDialog(ViewModel) { XamlRoot = XamlRoot };
+        await dialog.ShowAsync();
     }
 
     private void DecreaseAudioTimingOffsetButton_OnClick(object sender, RoutedEventArgs e)

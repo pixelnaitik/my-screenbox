@@ -1,8 +1,22 @@
-﻿<ResourceDictionary
+<ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:contract7NotPresent="http://schemas.microsoft.com/winfx/2006/xaml/presentation?IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,7)"
     xmlns:contract7Present="http://schemas.microsoft.com/winfx/2006/xaml/presentation?IsApiContractPresent(Windows.Foundation.UniversalApiContract,7)">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <AcrylicBrush x:Key="TrackPickerGlass" BackgroundSource="Backdrop" TintColor="#202126"
+                          TintOpacity="0.74" FallbackColor="#27282C" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <AcrylicBrush x:Key="TrackPickerGlass" BackgroundSource="Backdrop" TintColor="#FAFAFC"
+                          TintOpacity="0.80" FallbackColor="#F5F5F7" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="TrackPickerGlass" Color="{ThemeResource SystemColorWindowColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
 
     <!--  FlyoutPresenter with the same padding as the MenuFlyout  -->
     <!--  https://github.com/microsoft/microsoft-ui-xaml/blob/v2.8.6/dev/CommonStyles/FlyoutPresenter_themeresources.xaml  -->
@@ -13,7 +27,10 @@
         <!--<Setter Property="HorizontalContentAlignment" Value="Stretch" />-->
         <!--<Setter Property="VerticalContentAlignment" Value="Stretch" />-->
         <!--<Setter Property="IsTabStop" Value="False" />-->
-        <!--<Setter Property="Background" Value="{ThemeResource FlyoutPresenterBackground}" />-->
+        <Setter Property="Background" Value="{ThemeResource TrackPickerGlass}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
         <!--<Setter Property="BorderBrush" Value="{ThemeResource FlyoutBorderThemeBrush}" />-->
         <!--<Setter Property="BorderThickness" Value="{ThemeResource FlyoutBorderThemeThickness}" />-->
         <!--<Setter Property="Padding" Value="{StaticResource FlyoutContentPadding}" />-->

@@ -122,6 +122,7 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         {
             MediaPlayer.MediaFailed += OnMediaFailed;
             MediaPlayer.MediaEnded += OnEndReached;
+            MediaPlayer.PositionChanged += OnEpisodePositionChanged;
             MediaPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
         }
 
@@ -254,6 +255,8 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         {
             oldPlayer.MediaFailed -= OnMediaFailed;
             oldPlayer.MediaEnded -= OnEndReached;
+            oldPlayer.PositionChanged -= OnEpisodePositionChanged;
+            _context.ResetNextEpisode();
             oldPlayer.PlaybackStateChanged -= OnPlaybackStateChanged;
 
             _bufferManager.Clear();
@@ -263,6 +266,7 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         {
             MediaPlayer.MediaFailed += OnMediaFailed;
             MediaPlayer.MediaEnded += OnEndReached;
+            MediaPlayer.PositionChanged += OnEpisodePositionChanged;
             MediaPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
 
             // Enqueue onto the UI dispatcher (even if already on the UI thread) so that:
@@ -314,12 +318,15 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         switch (e.PropertyName)
         {
             case nameof(PlayQueueContext.CurrentItem):
+                _context.ResetNextEpisode();
                 await ProcessCurrentItemChangedAsync(_context.CurrentItem);
                 break;
             case nameof(PlayQueueContext.ShuffleMode):
+                _context.ResetNextEpisode();
                 HandleShuffleModeChanged(_context.ShuffleMode);
                 break;
             case nameof(PlayQueueContext.RepeatMode):
+                _context.ResetNextEpisode();
                 HandleRepeatModeChanged(_context.RepeatMode);
                 break;
         }
@@ -973,15 +980,51 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         });
     }
 
-    private async void OnEndReached(IMediaPlayer sender, object? args)
+    private EpisodeInfo? FollowingEpisode()
     {
-        // MediaEnded is raised on LibVLC's EndReached native callback thread while LibVLC holds internal locks.
-        // Escape the native event thread via Task.Run before calling Position or advancing playback
-        // to avoid a LibVLC re-entrancy deadlock.
-        await Task.Run(async () =>
+        int next = _context.CurrentIndex + 1;
+        if (_context.ShuffleMode || _context.RepeatMode == MediaPlaybackAutoRepeatMode.Track ||
+            next <= 0 || next >= _context.Items.Count ||
+            _context.CurrentItem?.Media.Episode is not { } current) return null;
+
+        EpisodeInfo? candidate = _context.Items[next].Media.Episode;
+        return candidate?.Follows(current) == true ? candidate : null;
+    }
+
+    private void OnEpisodePositionChanged(IMediaPlayer sender, Events.ValueChangedEventArgs<TimeSpan> args)
+    {
+        // Use media time so pause, seek and playback speed also control the countdown.
+        TimeSpan remaining = sender.NaturalDuration - args.NewValue;
+        if (remaining.TotalSeconds > 10 && !_context.ShowNextEpisode) return;
+        var playing = _context.CurrentItem;
+        _dispatcherQueue.TryExecuteOrEnqueue(() =>
+        {
+            if (!ReferenceEquals(sender, MediaPlayer) || !ReferenceEquals(playing, _context.CurrentItem)) return;
+            if (_context.EpisodeCancelled || remaining.TotalSeconds is <= 0 or > 10 ||
+                FollowingEpisode() is not { } episode)
+            {
+                _context.EpisodeSecondsLeft = 0;
+                return;
+            }
+
+            _context.NextEpisodeTitle = episode.DisplayName;
+            _context.EpisodeSecondsLeft = (int)Math.Ceiling(remaining.TotalSeconds);
+        });
+    }
+
+    private void OnEndReached(IMediaPlayer sender, object? args)
+    {
+        // Leave LibVLC's native callback before navigating. Serialize the decision with UI queue edits.
+        var ended = _context.CurrentItem;
+        _dispatcherQueue.TryEnqueue(async () =>
         {
             try
             {
+                if (!ReferenceEquals(sender, MediaPlayer) || !ReferenceEquals(ended, _context.CurrentItem)) return;
+                bool stop = _context.EpisodeCancelled && FollowingEpisode() is not null;
+                _context.ResetNextEpisode();
+                if (stop) return;
+
                 var result = _playbackControlService.HandleMediaEnded(_queueSession, _context.RepeatMode);
                 if (result is not null)
                 {
@@ -1048,6 +1091,7 @@ public sealed partial class PlayQueueCoordinator : ObservableRecipient, IPlayQue
         // Skip intermediate updates during bulk operations — ApplyQueueSnapshot calls
         // NotifyCanExecuteChanged explicitly at the end.
         if (_deferCollectionChanged) return;
+        _context.ResetNextEpisode();
 
         if (_context.Items.Count == 0)
         {

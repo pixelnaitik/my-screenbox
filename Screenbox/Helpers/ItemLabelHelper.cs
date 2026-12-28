@@ -13,6 +13,12 @@ namespace Screenbox.Helpers;
 /// </summary>
 public static class ItemLabelHelper
 {
+    public static string VideoCaption(Core.ViewModels.MediaViewModel video)
+    {
+        string duration = Humanizer.ToDuration(video.Duration);
+        return video.Episode is { } episode ? $"{episode.DisplayName} · {duration}" : duration;
+    }
+
     private const string CommaSeparator = ", ";
     private const string ItemSeparator = "; ";
     private const string SpaceSeparator = " ";

@@ -44,6 +44,7 @@ public class PlaylistServiceTests
         public Task ClearRecentEntriesAsync() => throw new NotImplementedException();
         public Task<List<MediaBookmark>> GetBookmarksAsync(string location) => Task.FromResult(new List<MediaBookmark>());
         public Task<MediaBookmark> AddBookmarkAsync(string location, TimeSpan position, string label) => throw new NotImplementedException();
+        public Task<HashSet<string>> GetBookmarkedLocationsAsync() => Task.FromResult(new HashSet<string>());
         public Task RenameBookmarkAsync(long id, string label) => Task.CompletedTask;
         public Task DeleteBookmarkAsync(long id) => Task.CompletedTask;
 

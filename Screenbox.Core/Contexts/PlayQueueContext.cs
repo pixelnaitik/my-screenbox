@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Screenbox.Core.Helpers;
 using Screenbox.Core.Models;
 using Screenbox.Core.ViewModels;
@@ -32,6 +33,32 @@ public sealed partial class PlayQueueContext : ObservableObject
     /// Replaces all items in <see cref="Items"/> with a single reset notification.
     /// </summary>
     internal void ReplaceItems(IEnumerable<QueueItemViewModel> items) => _items.ReplaceAll(items);
+
+    [ObservableProperty]
+    public partial string NextEpisodeTitle { get; internal set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNextEpisode))]
+    public partial int EpisodeSecondsLeft { get; internal set; }
+
+    public bool ShowNextEpisode => EpisodeSecondsLeft > 0;
+
+    internal bool EpisodeCancelled { get; private set; }
+
+    [RelayCommand]
+    private void CancelNextEpisode()
+    {
+        if (!ShowNextEpisode) return;
+        EpisodeCancelled = true;
+        EpisodeSecondsLeft = 0;
+    }
+
+    internal void ResetNextEpisode()
+    {
+        EpisodeCancelled = false;
+        EpisodeSecondsLeft = 0;
+        NextEpisodeTitle = string.Empty;
+    }
 
     /// <summary>The queue item currently playing or selected for playback.</summary>
     [ObservableProperty] public partial QueueItemViewModel? CurrentItem { get; set; }

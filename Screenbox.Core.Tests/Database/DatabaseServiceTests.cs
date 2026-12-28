@@ -873,6 +873,9 @@ public sealed class DatabaseServiceTests
         await Assert.That(loaded.Count).IsEqualTo(1);
         await Assert.That(loaded[0].Id).IsEqualTo(b2.Id);
         await Assert.That(loaded[0].Label).IsEqualTo("Chorus");
+        await Assert.That((await dbService.GetBookmarkedLocationsAsync()).Contains(location)).IsTrue();
+        await dbService.DeleteBookmarkAsync(b2.Id);
+        await Assert.That((await dbService.GetBookmarkedLocationsAsync()).Contains(location)).IsFalse();
 
         PlaylistRecordDto? kept = await dbService.LoadPlaylistAsync("pl_keep");
         await Assert.That(kept).IsNotNull();

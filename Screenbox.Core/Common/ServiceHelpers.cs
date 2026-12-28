@@ -94,6 +94,7 @@ public static class ServiceHelpers
         services.AddSingleton<IPlaybackMetadataService, VlcMetadataService>();
         services.AddSingleton<IMediaThumbnailService, MediaThumbnailService>();
         services.AddSingleton<IVideoFramePreviewService, VideoFramePreviewService>();
+        services.AddSingleton<OnlineSubtitleService>();
         services.AddSingleton<ISubtitleService, SubtitleService>();
     }
 }

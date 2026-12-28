@@ -484,6 +484,33 @@
             VerticalAlignment="Bottom"
             Canvas.ZIndex="4" />
 
+        <Border
+            Grid.Row="1"
+            MaxWidth="336"
+            Margin="16"
+            Padding="16,12"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Background="{ThemeResource FlyoutPresenterBackground}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            Canvas.ZIndex="7"
+            CornerRadius="12"
+            Visibility="{x:Bind PlayerControls.ViewModel.PlayQueue.ShowNextEpisode, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel Spacing="8">
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                           Text="{x:Bind FormatNextEpisode(PlayerControls.ViewModel.PlayQueue.EpisodeSecondsLeft), Mode=OneWay}" />
+                <TextBlock AutomationProperties.LiveSetting="Polite" Style="{StaticResource BodyStrongTextBlockStyle}"
+                           Text="{x:Bind PlayerControls.ViewModel.PlayQueue.NextEpisodeTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                <ProgressBar Maximum="10" Value="{x:Bind PlayerControls.ViewModel.PlayQueue.EpisodeSecondsLeft, Mode=OneWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Command="{x:Bind PlayerControls.ViewModel.NextCommand}" Content="{x:Bind strings:Resources.PlayEpisodeNow}"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    <Button Command="{x:Bind PlayerControls.ViewModel.PlayQueue.CancelNextEpisodeCommand}" Content="{x:Bind strings:Resources.Cancel}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <controls:StatsForNerdsControl
             x:Name="StatsForNerdsOverlay"
             Grid.Row="1"

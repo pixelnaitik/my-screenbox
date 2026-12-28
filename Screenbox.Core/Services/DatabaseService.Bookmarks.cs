@@ -9,6 +9,19 @@ namespace Screenbox.Core.Services;
 public sealed partial class DatabaseService
 {
     /// <inheritdoc />
+    public async Task<HashSet<string>> GetBookmarkedLocationsAsync()
+    {
+        await EnsureInitializedAsync().ConfigureAwait(false);
+        using SqliteConnection connection = CreateConnection();
+        using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT location FROM media_bookmarks;";
+        using SqliteDataReader reader = cmd.ExecuteReader();
+        var locations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read()) locations.Add(reader.GetString(0));
+        return locations;
+    }
+
+    /// <inheritdoc />
     public async Task<List<MediaBookmark>> GetBookmarksAsync(string location)
     {
         await EnsureInitializedAsync().ConfigureAwait(false);
