@@ -1,3 +1,6 @@
+> **My Screenbox customization**
+> This repository is my fork of Screenbox, where I maintain changes for my own media playback needs. The original project documentation and credits are retained below.
+
 <p align="center">
   <img width="128" align="center" src="Screenbox/Assets/StoreLogo.scale-400.png">
 </p>
